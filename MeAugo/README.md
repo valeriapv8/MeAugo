@@ -1,0 +1,54 @@
+# MeAugo
+
+MeAugo gestiona el monitoreo de ríos, arroyos, lagos y humedales. El equipo técnico registra muestreos y evidencia de campo. El equipo administrativo organiza las salidas, revisa y publica resultados. El portal público ofrece el catálogo, un mapa y el historial de mediciones publicadas.
+
+## Inicio local en Windows
+
+1. Instala Node.js 22 LTS, Git for Windows y Docker Desktop con el motor Linux. Abre PowerShell en este directorio.
+2. Prepara los secretos locales y el certificado. El script usa OpenSSL de Git for Windows o el ejecutable indicado en `MEAUGO_OPENSSL`.
+
+   ```powershell
+   node scripts/preparar-local.mjs
+   docker compose config --quiet
+   docker compose up -d --build --wait
+   ```
+
+3. Configura los dominios en el archivo `hosts` y la confianza de TLS local según la [guía de despliegue](docs/DEPLOYMENT.md).
+4. Crea el administrador inicial y, si deseas cargar registros académicos, sigue el [guion de demostración](docs/DEMO.md).
+
+| Servicio | URL local |
+| --- | --- |
+| Portal público | https://meaugo.test |
+| Panel por roles | https://admin.meaugo.test |
+| Swagger UI | https://api.meaugo.test/api/v1/documentacion/ |
+| Salud multimedia | https://media.meaugo.test/salud |
+
+El portal y el panel usan rutas del mismo origen para API y multimedia. PostgreSQL, los servicios Node y el balanceador se comunican por las redes de Docker.
+
+## Verificación local
+
+```powershell
+npm ci
+npm run generate -w backend
+npm run lint
+npm run typecheck
+npm test
+node scripts/probar-integracion.mjs
+npm run build
+node scripts/verificar-infra.mjs
+```
+
+La [guía de pruebas](docs/TESTING.md) incluye los modos de alta disponibilidad, persistencia y navegador, y documenta sus resultados.
+
+## Documentación
+
+- [Arquitectura y diagrama de la página 4](docs/ARCHITECTURE.md)
+- [Matriz de trazabilidad y fuentes entregadas](docs/REQUIREMENTS.md)
+- [Contrato de la API y multimedia](docs/API.md)
+- [Modelo relacional, migraciones y mediciones](docs/DATABASE.md)
+- [Configuración de Docker, dominios, respaldo y runner](docs/DEPLOYMENT.md)
+- [Pruebas y procedimientos de verificación](docs/TESTING.md)
+- [Seguridad y permisos](docs/SECURITY.md)
+- [Guion de demostración](docs/DEMO.md)
+
+Fotografía de portada de P. Hughes, servida con la versión de 1280 píxeles publicada en Wikimedia Commons. [Archivo original](https://commons.wikimedia.org/wiki/File:Bolivia_-_View_of_Copacabana_and_Lake_Titicaca.jpg) · [Licencia CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

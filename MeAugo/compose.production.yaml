@@ -1,0 +1,11 @@
+services:
+  proxy:
+    environment:
+      MEAUGO_PUBLIC_HOST: ${MEAUGO_PUBLIC_HOST:?Configura el dominio público}
+      MEAUGO_ADMIN_HOST: ${MEAUGO_ADMIN_HOST:?Configura el dominio administrativo}
+      MEAUGO_API_HOST: ${MEAUGO_API_HOST:?Configura el dominio API}
+      MEAUGO_MEDIA_HOST: ${MEAUGO_MEDIA_HOST:?Configura el dominio multimedia}
+      MEAUGO_HSTS: ${MEAUGO_HSTS:-31536000}
+    ports: !override
+      - "${PROXY_BIND_IP:-0.0.0.0}:80:80"
+      - "${PROXY_BIND_IP:-0.0.0.0}:443:443"

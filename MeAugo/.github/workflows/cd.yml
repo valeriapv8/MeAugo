@@ -1,0 +1,55 @@
+name: CD MeAugo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meaugo-despliegue
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, meaugo]
+    environment: meaugo
+    timeout-minutes: 35
+    env:
+      COMPOSE_FILE: ${{ vars.MEAUGO_COMPOSE_FILE || 'compose.yaml' }}
+      MEAUGO_VERSION: ${{ github.sha }}
+      MEAUGO_PUBLIC_HOST: ${{ vars.MEAUGO_PUBLIC_HOST || 'meaugo.test' }}
+      MEAUGO_ADMIN_HOST: ${{ vars.MEAUGO_ADMIN_HOST || 'admin.meaugo.test' }}
+      MEAUGO_API_HOST: ${{ vars.MEAUGO_API_HOST || 'api.meaugo.test' }}
+      MEAUGO_MEDIA_HOST: ${{ vars.MEAUGO_MEDIA_HOST || 'media.meaugo.test' }}
+      MEAUGO_SSL_VOLUME: ${{ vars.MEAUGO_SSL_VOLUME || 'meaugo_ssl' }}
+      MEAUGO_MODO_TLS: ${{ vars.MEAUGO_MODO_TLS || 'local' }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+      FILES_INTERNAL_SECRET: ${{ secrets.FILES_INTERNAL_SECRET }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validar Compose y certificados
+        run: |
+          docker compose config --quiet
+          docker volume inspect "$MEAUGO_SSL_VOLUME" --format '{{.Name}}'
+      - name: Construir imágenes de la versión aprobada
+        run: docker compose build
+      - name: Aplicar migraciones
+        run: |
+          docker compose up -d --wait db
+          docker compose run --rm --no-deps --entrypoint npm backend run migrate -w backend
+      - name: Desplegar
+        run: docker compose up -d --no-build --wait --wait-timeout 180
+      - name: Verificar HTTPS, servicios y réplicas
+        run: bash scripts/smoke-despliegue.sh
+      - name: Reportar fallo
+        if: failure()
+        run: |
+          docker compose ps --all || true
+          echo '::error::El despliegue de MeAugo no superó todas las comprobaciones.'

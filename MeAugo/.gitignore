@@ -1,0 +1,15 @@
+node_modules/
+backend/src/generado/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+!.env.production.example
+ssl/*
+!ssl/.gitkeep
+uploads/
+backups/
+*.log
+.local-*
+test-results/

@@ -1,0 +1,146 @@
+name: meaugo
+
+x-app: &app
+  restart: unless-stopped
+  init: true
+
+x-nginx-health: &nginx-health
+  test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+  interval: 10s
+  timeout: 3s
+  retries: 6
+
+services:
+  proxy:
+    <<: *app
+    container_name: meaugo-proxy
+    image: meaugo/proxy:${MEAUGO_VERSION:-local}
+    build: { context: ., dockerfile: infra/nginx/Dockerfile, target: proxy }
+    environment:
+      MEAUGO_PUBLIC_HOST: ${MEAUGO_PUBLIC_HOST:-meaugo.test}
+      MEAUGO_ADMIN_HOST: ${MEAUGO_ADMIN_HOST:-admin.meaugo.test}
+      MEAUGO_API_HOST: ${MEAUGO_API_HOST:-api.meaugo.test}
+      MEAUGO_MEDIA_HOST: ${MEAUGO_MEDIA_HOST:-media.meaugo.test}
+      MEAUGO_HSTS: ${MEAUGO_HSTS:-0}
+    ports:
+      - "${PROXY_BIND_IP:-127.0.0.1}:80:80"
+      - "${PROXY_BIND_IP:-127.0.0.1}:443:443"
+    volumes: [ssl_certs:/etc/nginx/certs:ro]
+    networks: [frontend, servicios]
+    depends_on:
+      balancer: { condition: service_healthy }
+      frontend-admin: { condition: service_healthy }
+      backend: { condition: service_healthy }
+      archivos: { condition: service_healthy }
+    healthcheck:
+      <<: *nginx-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+
+  balancer:
+    <<: *app
+    container_name: meaugo-balancer
+    image: meaugo/balancer:${MEAUGO_VERSION:-local}
+    build: { context: ., dockerfile: infra/nginx/Dockerfile, target: balancer }
+    networks: [frontend]
+    healthcheck: *nginx-health
+
+  frontend-publico-a:
+    <<: *app
+    container_name: meaugo-public-a
+    image: meaugo/frontend-publico:${MEAUGO_VERSION:-local}
+    build: { context: ., dockerfile: frontend-publico/Dockerfile }
+    environment: { MEAUGO_REPLICA: frontend-publico-a }
+    networks: [frontend]
+    healthcheck: *nginx-health
+
+  frontend-publico-b:
+    <<: *app
+    container_name: meaugo-public-b
+    image: meaugo/frontend-publico:${MEAUGO_VERSION:-local}
+    pull_policy: never
+    environment: { MEAUGO_REPLICA: frontend-publico-b }
+    networks: [frontend]
+    healthcheck: *nginx-health
+
+  frontend-admin:
+    <<: *app
+    container_name: meaugo-admin
+    image: meaugo/frontend-admin:${MEAUGO_VERSION:-local}
+    build: { context: ., dockerfile: frontend-admin/Dockerfile }
+    networks: [frontend]
+    healthcheck: *nginx-health
+
+  backend:
+    <<: *app
+    container_name: meaugo-backend
+    image: meaugo/backend:${MEAUGO_VERSION:-local}
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meaugo}:${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-meaugo}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Configura JWT_SECRET}
+      CSRF_SECRET: ${CSRF_SECRET:?Configura CSRF_SECRET}
+      FILES_INTERNAL_SECRET: ${FILES_INTERNAL_SECRET:?Configura FILES_INTERNAL_SECRET}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: "true"
+      ALLOWED_ORIGINS: https://${MEAUGO_PUBLIC_HOST:-meaugo.test},https://${MEAUGO_ADMIN_HOST:-admin.meaugo.test},https://${MEAUGO_API_HOST:-api.meaugo.test},https://${MEAUGO_MEDIA_HOST:-media.meaugo.test}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-52428800}
+      ORPHAN_GRACE_HOURS: ${ORPHAN_GRACE_HOURS:-24}
+    networks: [servicios, datos]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 6
+
+  archivos:
+    <<: *app
+    container_name: meaugo-files
+    image: meaugo/archivos:${MEAUGO_VERSION:-local}
+    build: { context: ., dockerfile: archivos/Dockerfile }
+    environment:
+      FILES_INTERNAL_SECRET: ${FILES_INTERNAL_SECRET:?Configura FILES_INTERNAL_SECRET}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-52428800}
+      ORPHAN_GRACE_HOURS: ${ORPHAN_GRACE_HOURS:-24}
+    networks: [servicios]
+    volumes: [media_data:/app/uploads]
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  db:
+    <<: *app
+    container_name: meaugo-db
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-meaugo}
+      POSTGRES_USER: ${POSTGRES_USER:-meaugo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [datos]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+networks:
+  frontend:
+  servicios:
+    internal: true
+  datos:
+    internal: true
+
+volumes:
+  postgres_data:
+  media_data:
+  ssl_certs:
+    external: true
+    name: ${MEAUGO_SSL_VOLUME:-meaugo_ssl}

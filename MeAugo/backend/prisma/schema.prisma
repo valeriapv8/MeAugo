@@ -1,0 +1,294 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generado/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  ADMINISTRATIVO
+  TECNICO
+}
+
+enum TipoAgua {
+  RIO
+  ARROYO
+  LAGO
+  HUMEDAL
+}
+
+enum EstadoCuerpo {
+  ACTIVO
+  INACTIVO
+}
+
+enum EstadoAnalisis {
+  PENDIENTE
+  OBSERVADO
+  PUBLICADO
+}
+
+enum ClasificacionTurbidez {
+  MUY_CLARA
+  CLARA
+  LIGERAMENTE_TURBIA
+  TURBIA
+  MUY_TURBIA
+}
+
+enum DestinoArchivo {
+  GALERIA
+  MUESTREO
+}
+
+model Usuario {
+  id          String            @id @default(uuid()) @db.Uuid
+  nombre      String            @db.VarChar(120)
+  email       String            @unique @db.VarChar(254)
+  claveHash   String            @db.VarChar(60)
+  rol         Rol
+  activo      Boolean           @default(true)
+  registrado  DateTime          @default(now())
+  actualizado DateTime          @updatedAt
+  sesiones    Sesion[]
+  salidas     SalidaCampo[]
+  asignaciones SalidaTecnico[]
+  analisis    AnalisisMuestreo[] @relation("Muestreador")
+  publicados  AnalisisMuestreo[] @relation("Publicador")
+  archivos    Archivo[]
+  articulos   Articulo[]
+  auditoria   Auditoria[]
+
+  @@index([rol, activo])
+  @@map("usuarios")
+}
+
+model Sesion {
+  id        String   @id @default(uuid()) @db.Uuid
+  usuarioId String   @db.Uuid
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  expira    DateTime
+
+  @@index([usuarioId])
+  @@index([expira])
+  @@map("sesiones")
+}
+
+model Departamento {
+  id         String      @id @default(uuid()) @db.Uuid
+  nombre     String      @unique @db.VarChar(120)
+  municipios Municipio[]
+
+  @@map("departamentos")
+}
+
+model Municipio {
+  id             String        @id @default(uuid()) @db.Uuid
+  nombre         String        @db.VarChar(120)
+  departamentoId String        @db.Uuid
+  departamento   Departamento  @relation(fields: [departamentoId], references: [id], onDelete: Restrict)
+  comunidades    Comunidad[]
+
+  @@unique([departamentoId, nombre])
+  @@map("municipios")
+}
+
+model Comunidad {
+  id          String       @id @default(uuid()) @db.Uuid
+  nombre      String       @db.VarChar(120)
+  municipioId String       @db.Uuid
+  municipio   Municipio    @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  cuerpos     CuerpoAgua[]
+
+  @@unique([municipioId, nombre])
+  @@map("comunidades")
+}
+
+model CuerpoAgua {
+  id             String              @id @default(uuid()) @db.Uuid
+  nombre         String              @db.VarChar(120)
+  tipo           TipoAgua
+  descripcion    String              @db.Text
+  comunidadId    String              @db.Uuid
+  comunidad      Comunidad           @relation(fields: [comunidadId], references: [id], onDelete: Restrict)
+  latitud        Float
+  longitud       Float
+  estado         EstadoCuerpo        @default(ACTIVO)
+  registrado     DateTime            @default(now())
+  archivos       CuerpoAguaArchivo[]
+  salidas        SalidaCuerpoAgua[]
+  analisis       AnalisisMuestreo[]
+  articulos      Articulo[]
+
+  @@index([estado, tipo, nombre])
+  @@index([comunidadId])
+  @@map("cuerpos_agua")
+}
+
+model SalidaCampo {
+  id                String             @id @default(uuid()) @db.Uuid
+  fechaInicio       DateTime           @db.Date
+  fechaFinal        DateTime           @db.Date
+  descripcion       String             @db.Text
+  administrativoId String             @db.Uuid
+  administrativo   Usuario            @relation(fields: [administrativoId], references: [id], onDelete: Restrict)
+  tecnicos          SalidaTecnico[]
+  cuerpos           SalidaCuerpoAgua[]
+  analisis          AnalisisMuestreo[]
+
+  @@index([fechaInicio])
+  @@map("salidas_campo")
+}
+
+model SalidaTecnico {
+  salidaId  String     @db.Uuid
+  tecnicoId String     @db.Uuid
+  salida    SalidaCampo @relation(fields: [salidaId], references: [id], onDelete: Cascade)
+  tecnico   Usuario    @relation(fields: [tecnicoId], references: [id], onDelete: Restrict)
+
+  @@id([salidaId, tecnicoId])
+  @@index([tecnicoId, salidaId])
+  @@map("salida_tecnicos")
+}
+
+model SalidaCuerpoAgua {
+  salidaId String      @db.Uuid
+  cuerpoId String      @db.Uuid
+  salida   SalidaCampo @relation(fields: [salidaId], references: [id], onDelete: Cascade)
+  cuerpo   CuerpoAgua  @relation(fields: [cuerpoId], references: [id], onDelete: Restrict)
+
+  @@id([salidaId, cuerpoId])
+  @@index([cuerpoId, salidaId])
+  @@map("salida_cuerpos_agua")
+}
+
+model AnalisisMuestreo {
+  id                  String                       @id @default(uuid()) @db.Uuid
+  tecnicoId           String                       @db.Uuid
+  tecnico             Usuario                      @relation("Muestreador", fields: [tecnicoId], references: [id], onDelete: Restrict)
+  salidaId            String                       @db.Uuid
+  salida              SalidaCampo                  @relation(fields: [salidaId], references: [id], onDelete: Restrict)
+  cuerpoId            String                       @db.Uuid
+  cuerpo              CuerpoAgua                   @relation(fields: [cuerpoId], references: [id], onDelete: Restrict)
+  fechaMuestreo       DateTime                     @db.Date
+  observaciones       String                       @db.Text
+  estado              EstadoAnalisis               @default(PENDIENTE)
+  comentarioRevision  String?                      @db.Text
+  registrado          DateTime                     @default(now())
+  publicadoEn         DateTime?
+  publicadoPorId      String?                      @db.Uuid
+  publicadoPor        Usuario?                     @relation("Publicador", fields: [publicadoPorId], references: [id], onDelete: Restrict)
+  turbidez            AnalisisTurbidez?
+  caudal              AnalisisCaudal?
+  complementarios     ParametrosComplementarios?
+  archivos            AnalisisArchivo[]
+
+  @@index([tecnicoId, fechaMuestreo])
+  @@index([salidaId])
+  @@index([estado, fechaMuestreo])
+  @@index([cuerpoId, estado, fechaMuestreo, publicadoEn])
+  @@map("analisis_muestreo")
+}
+
+model AnalisisTurbidez {
+  analisisId    String                 @id @db.Uuid
+  analisis      AnalisisMuestreo       @relation(fields: [analisisId], references: [id], onDelete: Cascade)
+  ntu           Float
+  clasificacion ClasificacionTurbidez
+
+  @@map("analisis_turbidez")
+}
+
+model AnalisisCaudal {
+  analisisId  String           @id @db.Uuid
+  analisis    AnalisisMuestreo @relation(fields: [analisisId], references: [id], onDelete: Cascade)
+  ancho       Float
+  profundidad Float
+  velocidad   Float
+  area        Float
+  caudal      Float
+
+  @@map("analisis_caudal")
+}
+
+model ParametrosComplementarios {
+  analisisId      String           @id @db.Uuid
+  analisis        AnalisisMuestreo @relation(fields: [analisisId], references: [id], onDelete: Cascade)
+  ph              Float?
+  oxigenoDisuelto Float?
+  temperatura     Float?
+
+  @@map("parametros_complementarios")
+}
+
+model Archivo {
+  id         String             @id @db.Uuid
+  usuarioId  String             @db.Uuid
+  usuario    Usuario            @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  destino    DestinoArchivo
+  mime       String             @db.VarChar(32)
+  tamanio    Int
+  registrado DateTime           @default(now())
+  cuerpo     CuerpoAguaArchivo?
+  analisis   AnalisisArchivo?
+
+  @@index([usuarioId])
+  @@index([registrado])
+  @@map("archivos")
+}
+
+model CuerpoAguaArchivo {
+  cuerpoId  String     @db.Uuid
+  archivoId String     @unique @db.Uuid
+  orden     Int
+  cuerpo    CuerpoAgua @relation(fields: [cuerpoId], references: [id], onDelete: Cascade)
+  archivo   Archivo    @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@id([cuerpoId, archivoId])
+  @@map("cuerpo_agua_archivos")
+}
+
+model AnalisisArchivo {
+  analisisId String           @db.Uuid
+  archivoId  String           @unique @db.Uuid
+  orden      Int
+  analisis   AnalisisMuestreo @relation(fields: [analisisId], references: [id], onDelete: Cascade)
+  archivo    Archivo          @relation(fields: [archivoId], references: [id], onDelete: Restrict)
+
+  @@id([analisisId, archivoId])
+  @@map("analisis_archivos")
+}
+
+model Articulo {
+  id          String      @id @default(uuid()) @db.Uuid
+  titulo      String      @db.VarChar(160)
+  resumen     String      @db.VarChar(400)
+  contenido   String      @db.Text
+  cuerpoId    String?     @db.Uuid
+  cuerpo      CuerpoAgua? @relation(fields: [cuerpoId], references: [id], onDelete: Restrict)
+  autorId     String      @db.Uuid
+  autor       Usuario     @relation(fields: [autorId], references: [id], onDelete: Restrict)
+  registrado  DateTime    @default(now())
+  publicadoEn DateTime?
+
+  @@index([publicadoEn])
+  @@index([cuerpoId, publicadoEn])
+  @@map("articulos")
+}
+
+model Auditoria {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @db.Uuid
+  actor      Usuario  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  accion     String   @db.VarChar(32)
+  entidad    String   @db.VarChar(40)
+  entidadId  String   @db.Uuid
+  registrado DateTime @default(now())
+
+  @@index([entidad, entidadId, registrado])
+  @@map("auditoria")
+}

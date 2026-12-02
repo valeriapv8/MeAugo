@@ -1,0 +1,14 @@
+**/node_modules
+backend/src/generado
+**/dist
+**/coverage
+**/.env
+.env*
+ssl
+backups
+uploads
+.git
+.github
+docs
+test-results
+**/*.log

@@ -1,0 +1,81 @@
+resolver 127.0.0.11 valid=5s ipv6=off;
+resolver_timeout 2s;
+server_tokens off;
+client_max_body_size 81m;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_certificate /etc/nginx/certs/fullchain.pem;
+ssl_certificate_key /etc/nginx/certs/privkey.pem;
+ssl_session_cache shared:TLS:10m;
+ssl_session_tickets off;
+add_header Strict-Transport-Security "max-age=${MEAUGO_HSTS}" always;
+add_header X-Content-Type-Options nosniff always;
+add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+upstream portal_meaugo {
+    zone portal_meaugo 64k;
+    server balancer:80 resolve;
+}
+upstream admin_meaugo {
+    zone admin_meaugo 64k;
+    server frontend-admin:80 resolve;
+}
+upstream api_meaugo {
+    zone api_meaugo 64k;
+    server backend:3000 resolve;
+}
+upstream media_meaugo {
+    zone media_meaugo 64k;
+    server archivos:3001 resolve;
+}
+
+server {
+    listen 127.0.0.1:8080;
+    location = /healthz { access_log off; return 200 "ok\n"; }
+    location / { return 404; }
+}
+
+server { listen 80 default_server; return 404; }
+server {
+    listen 80;
+    server_name ${MEAUGO_PUBLIC_HOST} ${MEAUGO_ADMIN_HOST} ${MEAUGO_API_HOST} ${MEAUGO_MEDIA_HOST};
+    return 308 https://$host$request_uri;
+}
+server { listen 443 ssl default_server; ssl_reject_handshake on; return 404; }
+
+server {
+    listen 443 ssl;
+    server_name ${MEAUGO_PUBLIC_HOST};
+    include /etc/nginx/snippets/proxy-api-media.conf;
+    location / {
+        include /etc/nginx/snippets/proxy-headers.conf;
+        proxy_pass http://portal_meaugo;
+    }
+}
+server {
+    listen 443 ssl;
+    server_name ${MEAUGO_ADMIN_HOST};
+    include /etc/nginx/snippets/proxy-api-media.conf;
+    location / {
+        include /etc/nginx/snippets/proxy-headers.conf;
+        proxy_pass http://admin_meaugo;
+    }
+}
+server {
+    listen 443 ssl;
+    server_name ${MEAUGO_API_HOST};
+    location /api/ {
+        include /etc/nginx/snippets/proxy-headers.conf;
+        proxy_pass http://api_meaugo;
+    }
+    location / { return 404; }
+}
+server {
+    listen 443 ssl;
+    server_name ${MEAUGO_MEDIA_HOST};
+    include /etc/nginx/snippets/proxy-api-media.conf;
+    location = /salud {
+        include /etc/nginx/snippets/proxy-headers.conf;
+        proxy_pass http://media_meaugo;
+    }
+    location / { return 404; }
+}

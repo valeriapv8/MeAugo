@@ -1,0 +1,10 @@
+# Seguridad
+
+- La API acepta dos roles autenticados. Cada solicitud privada valida JWT firmado, vigencia, sesión en PostgreSQL y estado activo del usuario. La baja y los cambios de contraseña o rol revocan sus sesiones. Las contraseñas se almacenan con bcrypt.
+- La cookie de sesión es HttpOnly, SameSite=Lax y Secure en HTTPS. El token CSRF se vincula a una sesión y se requiere en operaciones con escritura. El origen se valida en inicio de sesión y mutaciones. Las rutas privadas responden con `Cache-Control: no-store`.
+- Un middleware aplica Helmet y límites de solicitudes. El inicio de sesión tiene un límite independiente para intentos fallidos. Nginx sanea cabeceras de proxy, termina TLS y limita el tamaño de solicitud. CORS admite los orígenes configurados.
+- La API aplica Zod, Prisma y SQL parametrizado en las consultas de bloqueo y reportes. Los errores internos se registran de forma genérica. Las respuestas públicas seleccionan explícitamente campos de publicación.
+- El servicio multimedia verifica el rol y CSRF antes de procesar la carga. Multer limita una carga por solicitud y el detector compara firma binaria y MIME. Los nombres de archivos físicos son UUID generados por el servicio. El directorio de almacenamiento solo se lee mediante rutas autorizadas.
+- Los archivos de un análisis pendiente u observado se entregan únicamente al técnico responsable o a administración. El archivo sin asociación se entrega a su titular. Al quitar un archivo de la galería, queda elegible para limpieza una vez transcurrido el plazo de gracia. La referencia del muestreo se conserva como evidencia histórica.
+- El microservicio consulta al backend por una red interna con un secreto distinto de JWT y CSRF. Nginx admite las rutas públicas de API y multimedia y descarta la cabecera de autenticación interna enviada desde el exterior.
+- El runner usa un registro separado con permisos del propietario y un volumen propio. El socket concede acceso privilegiado a Docker. La CI de pull requests corre en runners hospedados por GitHub. El CD se limita a la rama `main` y usa secretos del entorno aprobado.
