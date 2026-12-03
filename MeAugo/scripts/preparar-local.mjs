@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 const ssl = 'ssl';
 const valor = () => randomBytes(48).toString('base64url');
-const dominios = ['meaugo.test', 'admin.meaugo.test', 'api.meaugo.test', 'media.meaugo.test'];
+const sinDocker = process.argv.includes('--sin-docker');
 
 function ejecutar(programa, args, opciones = {}) {
   const resultado = spawnSync(programa, args, opciones);
@@ -28,25 +28,31 @@ const cert = join(ssl, 'fullchain.pem');
 const llave = join(ssl, 'privkey.pem');
 if (existsSync(cert) !== existsSync(llave)) throw new Error('El directorio ssl contiene un par incompleto.');
 if (!existsSync(cert)) {
-  const gitWindows = 'C:/Program Files/Git/usr/bin/openssl.exe';
-  const openssl = process.env.MEAUGO_OPENSSL || (process.platform === 'win32' && existsSync(gitWindows) ? gitWindows : 'openssl');
-  ejecutar(openssl, [
-    'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-sha256', '-days', '365',
-    '-subj', '/CN=meaugo.test', '-addext', 'subjectAltName=' + dominios.map(host => 'DNS:' + host).join(','),
-    '-addext', 'basicConstraints=critical,CA:FALSE', '-addext', 'extendedKeyUsage=serverAuth',
-    '-keyout', llave, '-out', cert,
-  ]);
-  console.info('Certificado TLS local generado para los cuatro dominios.');
+  if (sinDocker) throw new Error('Se requiere Docker para crear la CA local y el certificado.');
+  ejecutar('docker', [
+    'run', '--rm', '-i', '--network', 'none', '--mount', 'type=bind,source=' + resolve(ssl) + ',target=/salida',
+    '--entrypoint', 'sh', 'alpine/openssl:3.5.8', '-s',
+  ], { input: readFileSync('infra/ssl/generar-certs.sh') });
+  console.info('CA local y certificado HTTPS generados para los cuatro dominios.');
 }
 
-if (!process.argv.includes('--sin-docker')) {
+if (!sinDocker) {
   const entorno = parseEnv(readFileSync('.env', 'utf8'));
   const volumen = process.env.MEAUGO_SSL_VOLUME ?? entorno.MEAUGO_SSL_VOLUME ?? 'meaugo_ssl';
   ejecutar('docker', ['volume', 'create', volumen]);
   const archivo = ejecutar('tar', ['-cf', '-', '-C', ssl, 'fullchain.pem', 'privkey.pem']);
   ejecutar('docker', [
     'run', '--rm', '-i', '--network', 'none', '-v', volumen + ':/certs', 'nginx:1.28-alpine',
-    'sh', '-ec', 'umask 077; mkdir -p /certs/.nuevo; tar -xf - -C /certs/.nuevo; chmod 0644 /certs/.nuevo/fullchain.pem; chmod 0600 /certs/.nuevo/privkey.pem; mv /certs/.nuevo/fullchain.pem /certs/fullchain.pem; mv /certs/.nuevo/privkey.pem /certs/privkey.pem; rmdir /certs/.nuevo',
+    'sh', '-ec', [
+      'umask 077; nuevo=$(mktemp -d /certs/.meaugo.XXXXXXXX); trap \'rm -rf "$nuevo"\' EXIT',
+      'tar -xf - -C "$nuevo"; test -s "$nuevo/fullchain.pem"; test -s "$nuevo/privkey.pem"',
+      'if [ -e /certs/fullchain.pem ] || [ -e /certs/privkey.pem ]; then',
+      '  cmp -s "$nuevo/fullchain.pem" /certs/fullchain.pem && cmp -s "$nuevo/privkey.pem" /certs/privkey.pem || { echo "El volumen ya contiene otro certificado; se conserv? el par vigente." >&2; exit 1; }',
+      'else',
+      '  chmod 0644 "$nuevo/fullchain.pem"; chmod 0600 "$nuevo/privkey.pem"',
+      '  mv "$nuevo/fullchain.pem" "$nuevo/privkey.pem" /certs/',
+      'fi',
+    ].join('\n'),
   ], { input: archivo });
   console.info('Certificados instalados en el volumen ' + volumen + '.');
 }

@@ -28,5 +28,5 @@ COPY --from=descarga /descarga/acciones/ /opt/actions-runner/
 COPY entrypoint.sh /usr/local/bin/iniciar-runner
 RUN chmod 755 /usr/local/bin/iniciar-runner
 WORKDIR /runner
-ENTRYPOINT ["iniciar-runner"]
+ENTRYPOINT ["/bin/bash", "/usr/local/bin/iniciar-runner"]
 CMD ["ejecutar"]

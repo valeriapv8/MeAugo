@@ -13,7 +13,7 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-El script genera `.env` con valores aleatorios, el par TLS local bajo `ssl/` y el volumen externo de certificados. Git ignora los archivos con credenciales y claves. Los puertos 80 y 443 se vinculan a `127.0.0.1` por defecto. El proyecto usa tres redes y los volúmenes de datos `meaugo_postgres_data` y `meaugo_media_data`.
+El script genera `.env` si falta. En una instalación nueva, el contenedor temporal `alpine/openssl:3.5.8` ejecuta `infra/ssl/generar-certs.sh`. Genera la CA y el certificado del servidor en `ssl/`, verifica los cuatro SAN y copia el par del servidor a `meaugo_ssl`. El proxy accede solo a ese par. Un volumen con otro certificado se conserva para que cualquier rotación se haga por separado. Los puertos 80 y 443 se vinculan a `127.0.0.1` y los datos persisten en `meaugo_postgres_data` y `meaugo_media_data`.
 
 Abre `C:\Windows\System32\drivers\etc\hosts` con un editor como administrador e incorpora los cuatro nombres locales.
 
@@ -21,14 +21,28 @@ Abre `C:\Windows\System32\drivers\etc\hosts` con un editor como administrador e 
 127.0.0.1 meaugo.test admin.meaugo.test api.meaugo.test media.meaugo.test
 ```
 
-Instala el certificado en tu almacén de confianza de Windows y comprueba la resolución del sistema con estos comandos.
+Tras una instalación nueva, importa el certificado público de la CA en el almacén del usuario de Windows y comprueba la resolución de los dominios.
 
 ```powershell
-certutil.exe -user -addstore Root ssl\fullchain.pem
+certutil.exe -user -addstore Root ssl\ca\ca.crt
 node scripts/verificar-infra.mjs --usar-dns
 ```
 
-La prueba predeterminada de infraestructura realiza la conexión a `127.0.0.1` y verifica el nombre TLS de cada dominio. Sirve también antes de configurar `hosts`.
+La instalación local existente conserva su certificado autofirmado vigente. Si ya está instalado en el almacén de Windows, puede seguir usándose. `verificar-infra.mjs` toma la CA pública si existe y usa el certificado anterior como referencia de confianza en instalaciones existentes.
+
+Para inspeccionar el certificado con Git for Windows, ejecuta los siguientes comandos desde MeAugo.
+
+```powershell
+$openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+& $openssl x509 -in ssl/fullchain.pem -noout -subject -issuer -dates -ext subjectAltName
+$ca = if (Test-Path ssl/ca/ca.crt) { 'ssl/ca/ca.crt' } else { 'ssl/fullchain.pem' }
+foreach ($dominio in @('meaugo.test', 'admin.meaugo.test', 'api.meaugo.test', 'media.meaugo.test')) {
+    & $openssl verify -verify_hostname $dominio -CAfile $ca ssl/fullchain.pem
+}
+$clavePublica = & $openssl pkey -in ssl/privkey.pem -pubout
+$certPublica = & $openssl x509 -in ssl/fullchain.pem -pubkey -noout
+if (($clavePublica -join ' ') -cne ($certPublica -join ' ')) { throw 'El certificado y la clave no corresponden.' }
+```
 
 ## Administrador inicial
 
@@ -50,7 +64,7 @@ try {
 }
 ```
 
-Para ejecutar los procesos Node directamente durante desarrollo, proporciona `DATABASE_URL`, tres secretos distintos de al menos 32 caracteres, `ALLOWED_ORIGINS`, `COOKIE_SECURE=false` y `TRUST_PROXY=false` en el entorno del API. Ejecuta `npm run dev -w backend`. Los servidores Vite usan los puertos 5173 y 5174 y reenvían al backend en 3000 y archivos en 3001. En modo desarrollo, incluye ambos orígenes Vite en `ALLOWED_ORIGINS`. El servicio multimedia compilado se inicia con `BACKEND_URL=http://127.0.0.1:3000`, `UPLOAD_DIR` y el mismo secreto interno.
+Para ejecutar los procesos Node directamente durante desarrollo, proporciona `DATABASE_URL`, tres secretos distintos de al menos 32 caracteres, `ALLOWED_ORIGINS`, `FILES_URL=http://127.0.0.1:3001`, `COOKIE_SECURE=false` y `TRUST_PROXY=false` en el entorno del API. Ejecuta `npm run dev -w backend`. Los servidores Vite usan los puertos 5173 y 5174 y reenvían al backend en 3000 y archivos en 3001. En modo desarrollo, incluye ambos orígenes Vite en `ALLOWED_ORIGINS`. El servicio multimedia compilado se inicia con `BACKEND_URL=http://127.0.0.1:3000`, `UPLOAD_DIR` y el mismo secreto interno.
 
 ## Dominios reales y Let's Encrypt
 
@@ -73,15 +87,24 @@ Al renovar, vuelve a instalar el par TLS en el volumen y ejecuta `docker compose
 
 ## CI y runner Ubuntu
 
-Coloca MeAugo en la raíz de un repositorio privado de GitHub. CI se ejecuta con push y pull request sobre Ubuntu hospedado por GitHub. Configura el entorno de GitHub Actions `meaugo` con revisores y restricciones de rama. Añade los secretos `POSTGRES_PASSWORD`, `JWT_SECRET`, `CSRF_SECRET` y `FILES_INTERNAL_SECRET` con los valores del despliegue. Puedes definir `MEAUGO_COMPOSE_FILE`, los cuatro hosts, `MEAUGO_SSL_VOLUME` y `MEAUGO_MODO_TLS` en las variables del entorno para un despliegue con dominios reales. [Configuración de entornos de GitHub Actions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+El remoto configurado es `valeriapv8/MeAugo`. GitHub descubre los workflows desde `.github/workflows` en la raíz Git del repositorio. Cada trabajo ejecuta los comandos del proyecto en `MeAugo/`. CI ejecuta pruebas y cobertura en Ubuntu hospedado por GitHub. Solo después construye las imágenes y ejecuta Playwright con su Compose temporal.
 
-En el host con Docker Desktop Linux, construye el runner y su volumen independiente. Obtén un token de registro temporal desde **Settings → Actions → Runners → New self-hosted runner** en el repositorio privado. La imagen Ubuntu 24.04 verifica el SHA-256 del binario publicado por GitHub. [Runner de GitHub](https://github.com/actions/runner/releases/tag/v2.337.0)
+Para publicar los cambios aprobados en `main`, ejecuta desde `MeAugo/`.
 
 ```powershell
-docker build -t meaugo/runner:local infra/runner
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock meaugo/runner:local verificar
-docker volume create meaugo_runner
-$env:RUNNER_URL = 'https://github.com/propietario/repositorio'
+git -C .. status --short
+git -C .. add -A -- .github MeAugo
+git -C .. diff --cached --stat
+git -C .. commit -m "Finaliza arquitectura, pruebas y despliegue de MeAugo"
+git -C .. push origin main
+```
+
+1. Confirma que el repositorio es privado antes de subir el commit. La imagen y el volumen locales del runner ya están preparados. Para otro equipo, construye la imagen con `docker build -t meaugo/runner:local infra/runner` y prepara el volumen con `docker volume create meaugo_runner`.
+2. En **Settings → Environments**, configura `meaugo` y restringe el despliegue a `main`. Añade `POSTGRES_PASSWORD`, `JWT_SECRET`, `CSRF_SECRET` y `FILES_INTERNAL_SECRET` como secretos con los valores ya usados por el entorno local. Si se usa un certificado firmado por la CA de MeAugo, define `MEAUGO_CA_PEM` con el contenido de `ssl/ca/ca.crt`, que es público.
+3. En **Settings → Actions → Runners → New self-hosted runner**, selecciona **Linux x64** y copia el token temporal. La imagen Ubuntu 24.04 comprueba el SHA-256 del binario de GitHub. [Entornos de GitHub Actions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [Runner 2.337.0](https://github.com/actions/runner/releases/tag/v2.337.0)
+
+```powershell
+$env:RUNNER_URL = 'https://github.com/valeriapv8/MeAugo'
 $secreto = Read-Host 'Token temporal del runner' -AsSecureString
 $puntero = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secreto)
 try {
@@ -89,12 +112,16 @@ try {
         docker run --rm -i -e RUNNER_URL -v meaugo_runner:/runner meaugo/runner:local registrar
 } finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($puntero)
+    Remove-Item Env:RUNNER_URL -ErrorAction SilentlyContinue
 }
 docker run -d --init --restart unless-stopped --name meaugo-runner `
     -v meaugo_runner:/runner -v /var/run/docker.sock:/var/run/docker.sock meaugo/runner:local
+docker logs --tail 40 meaugo-runner
 ```
 
-El acceso al socket otorga control privilegiado del motor Docker. Usa el runner en un repositorio privado, reserva su uso para CD y ejecuta el workflow manual desde `main`. El propietario controla el registro, las aprobaciones y la baja del runner. [Acceso al motor Docker](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user) · [Seguridad de runners de GitHub](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners)
+4. Comprueba que **meaugo-runner** aparezca **Online** o **Idle**. En **Actions → CD MeAugo → Run workflow**, elige `main` después de que CI apruebe ese commit. El trabajo alojado verifica el SHA. El runner comprueba la conexión a la base existente, aplica las migraciones y ejecuta las pruebas de humo por los cuatro dominios.
+
+`docker stop meaugo-runner` detiene el runner. `docker start meaugo-runner` reutiliza el registro desde el volumen. El socket concede privilegios de Docker. Limita el runner a código confiable en el repositorio privado. Los contextos de compilación se envían al motor desde el cliente del runner. Los datos y TLS se montan por nombre de volumen. [Acceso al motor Docker](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user) · [Seguridad de runners de GitHub](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners)
 
 ## Diagnóstico y migraciones
 

@@ -1,8 +1,8 @@
-import { Prisma } from './generado/prisma/client.js';
-import { condicionComunidad } from './catalogos.service.js';
-import { noEncontrado } from './errors.js';
-import { db, localidadCompleta, paginaDe, paginar, registrarAuditoria } from './repositories.js';
-import * as s from './schemas.js';
+import { Prisma } from '../../../generado/prisma/client.js';
+import { condicionComunidad } from './catalogos.js';
+import { noEncontrado } from '../../../dominio/errores.js';
+import { db, localidadCompleta, paginaDe, paginar, registrarAuditoria } from './prisma.js';
+import * as s from '../../entrada/http/validaciones.js';
 
 const articuloVisible = {
   id: true, titulo: true, resumen: true, contenido: true, publicadoEn: true, registrado: true, cuerpoId: true,
@@ -55,26 +55,28 @@ export async function eliminarArticulo(id: string, actorId: string) {
 
 export async function indicadores() {
   const porEstado = db.analisisMuestreo.groupBy({ by: ['estado'], _count: { estado: true } });
-  const [cuerpos, salidas, tecnicos, analisis, comunidades, articulos] = await db.$transaction([
+  const [cuerpos, salidas, tecnicos, analisis, comunidades, articulos, documentales] = await db.$transaction([
     db.cuerpoAgua.count({ where: { estado: 'ACTIVO' } }),
     db.salidaCampo.count(),
     db.usuario.count({ where: { rol: 'TECNICO', activo: true } }),
     porEstado,
     db.comunidad.count(),
     db.articulo.count({ where: soloPublicado }),
+    db.analisisDocumental.count({ where: { cuerpo: { estado: 'ACTIVO' } } }),
   ], { isolationLevel: 'RepeatableRead' });
-  return { cuerpos, salidas, tecnicos, comunidades, articulos,
+  return { cuerpos, salidas, tecnicos, comunidades, articulos, documentales,
     analisis: Object.fromEntries(analisis.map(fila => [fila.estado, fila._count.estado])),
   };
 }
 
 export async function resumenPublico() {
-  const [cuerpos, analisis, comunidades] = await db.$transaction([
+  const [cuerpos, analisis, comunidades, documentales] = await db.$transaction([
     db.cuerpoAgua.count({ where: { estado: 'ACTIVO' } }),
     db.analisisMuestreo.count({ where: { estado: 'PUBLICADO', cuerpo: { estado: 'ACTIVO' } } }),
     db.comunidad.count({ where: { cuerpos: { some: { estado: 'ACTIVO' } } } }),
+    db.analisisDocumental.count({ where: { cuerpo: { estado: 'ACTIVO' } } }),
   ], { isolationLevel: 'RepeatableRead' });
-  return { cuerpos, analisis, comunidades };
+  return { cuerpos, analisis, comunidades, documentales };
 }
 
 export async function reporteComunidades(filtro: s.Entrada<typeof s.filtroReporte>) {

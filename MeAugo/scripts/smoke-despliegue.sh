@@ -15,7 +15,11 @@ solicitar() {
   shift 2
   local opciones=(--fail --silent --show-error --max-time 12 --connect-to "$dominio:$puerto:proxy:$puerto" "$@")
   if [[ "$puerto" == 443 && "$modo" == local ]]; then
-    docker compose exec -T proxy cat /etc/nginx/certs/fullchain.pem |
+    if [[ -n "${MEAUGO_CA_PEM:-}" ]]; then
+      printf '%s\n' "$MEAUGO_CA_PEM"
+    else
+      docker compose exec -T proxy cat /etc/nginx/certs/fullchain.pem
+    fi |
       docker run --rm -i --network meaugo_frontend --entrypoint sh "$imagen" \
         -ec 'certificado=$(mktemp); cat > "$certificado"; exec curl --cacert "$certificado" "$@"' sh "${opciones[@]}"
   else

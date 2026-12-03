@@ -14,5 +14,10 @@ export default defineConfig({
     },
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    coverage: {
+      provider: 'v8',
+      include: ['src/dominio/**/*.ts', 'src/aplicacion/casos-uso/**/*.ts'],
+      reporter: ['text', 'json-summary', 'html'],
+    },
   },
 });

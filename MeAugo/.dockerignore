@@ -11,4 +11,9 @@ uploads
 .github
 docs
 test-results
+**/playwright-report
+**/*.key
+**/*.pem
+**/*.pfx
+**/*.p12
 **/*.log

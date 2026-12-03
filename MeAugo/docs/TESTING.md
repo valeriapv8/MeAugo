@@ -1,6 +1,6 @@
-# Pruebas y resultados
+﻿# Pruebas y resultados
 
-## Comandos reproducibles
+## Comandos
 
 ```powershell
 npm ci
@@ -8,55 +8,38 @@ npm run generate -w backend
 npm run lint
 npm run typecheck
 npm test
+npm run test:coverage
 node scripts/probar-integracion.mjs
 npm run build
-docker compose config --quiet
-docker compose up -d --build --wait
-node scripts/verificar-infra.mjs
-```
-
-El script de integración inicia un contenedor PostgreSQL 16 temporal con una base `meaugo_test`, un puerto local y una contraseña aleatoria. Aplica la migración, ejecuta Supertest contra Express y detiene el contenedor al terminar. El comando `npm run test:integration` también permite usar una base aislada y migrada con `TEST_DATABASE_URL`. La suite exige un host local y una base con sufijo `_test`.
-
-## Infraestructura y navegador
-
-Ejecuta estas pruebas sobre el despliegue local con los datos de demostración.
-
-```powershell
-node --env-file=.env.demo scripts/verificar-infra.mjs --replica --persistencia
 npx playwright install chromium
-node --env-file=.env.demo scripts/probar-navegador.mjs --capturas --flujo
+npm run test:e2e -- --capturas
+node scripts/verificar-infra.mjs --usar-dns --replica
 ```
 
-La prueba de réplica detiene A y comprueba que el portal sigue respondiendo por B. Después recrea A y vuelve a comprobar ambas. La prueba de persistencia crea registros de verificación y reinicia PostgreSQL y archivos. El modo `--flujo` del navegador agrega un muestreo de verificación al registro de demostración y carga una foto si su galería está vacía. Ejecuta estas variantes sobre el despliegue local de desarrollo.
+El script de integración crea y migra un PostgreSQL 16 temporal en un puerto dinámico. La suite exige host local y un nombre terminado en `_test`. El comando `npm run test:integration` usa una base aislada y ya migrada por medio de `TEST_DATABASE_URL`.
 
-La verificación TLS conecta mediante una dirección local y valida el certificado para cada nombre. Pasa `--usar-dns` después de configurar el archivo `hosts` de Windows. Chromium usa una resolución local para los dos frontends. Las capturas se guardan bajo `test-results/`.
+Playwright usa otro proyecto Compose, un puerto local temporal y volúmenes propios de PostgreSQL, multimedia y TLS. Crea datos de prueba en ese proyecto y los retira al finalizar. Para ver las capturas, abre `test-results/`. La verificación de disponibilidad detiene y restaura la réplica A del entorno local.
 
-## Resultado local
+## Resultados del 3 de diciembre de 2026
 
-| Verificación | Resultado observado |
-| --- | --- |
-| TypeScript y compilación | Backend, microservicio, frontend administrativo y portal público compilaron. |
-| Lint y auditoría npm | ESLint finalizó correctamente y el registro de npm devolvió 0 vulnerabilidades para el lockfile revisado. |
-| Vitest | 27 pruebas de dominio y 4 de archivos aprobaron. |
-| Supertest y PostgreSQL 16 | 7 pruebas aprobaron. Incluyen roles, sesión, localidades, asignaciones, privacidad, publicación, reportes y concurrencia. |
-| Docker | Los ocho servicios alcanzaron estado saludable. Solo el proxy publicó 80 y 443. Las réplicas usaron la misma imagen. |
-| HTTPS y red | Se comprobó la redirección 308, la validación TLS de cuatro dominios locales, la salud de PostgreSQL y la del almacenamiento multimedia. |
-| Balanceo | El proxy devolvió ambas cabeceras `X-Served-By`. B atendió con A detenida y ambas volvieron a responder después de recrear A. |
-| Persistencia | Se recuperó el análisis guardado tras reiniciar PostgreSQL y se comparó el archivo byte a byte tras reiniciar el servicio multimedia. |
-| Navegador | Chromium comprobó portal, ficha, panel administrativo y formulario técnico a 360, 768, 1024 y 1440 px. También comprobó teclado, navegación por rol, mapa y cálculo de caudal. |
-| Flujo desde la interfaz | Se comprobó que el editor conserva la comunidad, admite una galería JPEG y guarda el cuerpo existente. El técnico registró un muestreo con evidencia PNG. El administrativo lo observó y publicó. El portal solo entregó el archivo tras publicarlo. |
-| CI/CD local | Se validó la sintaxis de ambos workflows y el Compose de producción. El smoke del workflow de CD comprobó HTTP, HTTPS, PostgreSQL, almacenamiento y ambas réplicas en el despliegue local. |
-| Runner | Se construyó la imagen Ubuntu 24.04. La comprobación local devolvió Docker 29.9.3, Docker Compose 5.8.0 y GitHub Actions Runner 2.337.0. |
+| Nivel | Archivos | Casos aprobados | Fallidos | Duración | Evidencia |
+| --- | ---: | ---: | ---: | --- | --- |
+| Vitest backend | 3 | 36 | 0 | 0,97 s | Turbidez, caudal, fechas y casos de uso en memoria para campo, sesiones y multimedia |
+| Vitest multimedia | 1 | 4 | 0 | 5,15 s | Validación de archivos, acceso y limpieza |
+| Supertest con PostgreSQL 16 | 1 | 8 | 0 | 7,84 s | Roles, localidades, asignaciones, concurrencia, revisión, artículos, documentos y reportes |
+| Playwright con Compose aislado | 1 | 1 | 0 | 16,12 s | Recorrido de tres roles, cuatro anchos, comunidad, cuerpo, salida, evidencia, observación, publicación e historial |
 
-Rollup registró avisos por anotaciones de Zod durante la compilación, y el controlador PostgreSQL registró una advertencia de deprecación durante la integración. Las compilaciones y las pruebas terminaron correctamente.
+Después del recorrido Playwright se reiniciaron PostgreSQL y el servicio multimedia. Una consulta HTTPS con la CA temporal recuperó el análisis publicado y comprobó byte por byte la evidencia. La prueba también verificó la respuesta parcial HTTP 206.
 
-## Archivos de la entrega
+La cobertura V8 sobre `src/dominio/` y `src/aplicacion/casos-uso/` fue **93,47 % de líneas**, **93,1 % de sentencias**, **91,25 % de ramas** y **94,28 % de funciones**. El dominio alcanzó el 100 % de líneas. El informe navegable queda en `backend/coverage/index.html`.
 
-- `frontend-publico/` contiene el portal y su imagen de portada. `frontend-admin/` contiene los flujos administrativos y técnicos.
-- `backend/` contiene la API, el esquema Prisma, la migración inicial, las reglas de dominio y las pruebas con PostgreSQL. `archivos/` contiene la carga, la autorización, la limpieza y sus pruebas.
-- `compose.yaml`, `compose.production.yaml` e `infra/` contienen la configuración de los ocho servicios, Nginx, TLS y la imagen independiente del runner.
-- `.github/workflows/` y `scripts/` contienen CI, CD, preparación local, demo y verificaciones. El [README](../README.md) enlaza el resto de documentos.
+ESLint, TypeScript y la compilación de los cuatro proyectos finalizaron correctamente. `npm audit --omit=dev` informó cero vulnerabilidades en dependencias de ejecución. Rollup emitió avisos sobre comentarios de Zod y el controlador PostgreSQL emitió una advertencia de deprecación. Ambas ejecuciones finalizaron correctamente.
 
-## Validación externa pendiente
+## Infraestructura y despliegue
 
-GitHub Actions y los certificados de producción dependen del repositorio, el entorno protegido, el runner del propietario y el DNS del despliegue real. La preparación de estos elementos está en [Despliegue](DEPLOYMENT.md). Los ocho servicios verificados corresponden al entorno local.
+- `verificar-infra.mjs --usar-dns --replica` comprobó los ocho servicios saludables, la redirección 308, los cuatro dominios vía `hosts`, ambas cabeceras y la continuidad con la réplica A detenida. La prueba restauró A y volvió a verificar las dos.
+- `nginx -t` aprobó tanto en proxy como en balanceador. El catálogo local conservó los nueve cuerpos, 31 registros y nueve artículos. Se comprobaron inicio y cierre de sesión y permisos de ambos roles.
+- `infra/ssl/generar-certs.sh` generó una CA local y firmó un certificado con los cuatro SAN. En dos ejecuciones temporales conservó la CA y el par. La instalación local conserva su certificado vigente, cuya clave y cuatro SAN se verificaron con OpenSSL.
+- El runner Ubuntu 24.04 se construyó y verificó localmente. Reportó Docker 29.9.3, Compose 5.8.0 y GitHub Actions Runner 2.337.0.
+- Actionlint aprobó ambos workflows y Compose validó el archivo de producción con dominios y variables de prueba. `smoke-despliegue.sh` aprobó localmente HTTPS, API, almacenamiento y balanceo.
+- El registro del runner y la ejecución remota de CI/CD quedan pendientes de configuración del propietario. [Configuración](DEPLOYMENT.md#ci-y-runner-ubuntu)

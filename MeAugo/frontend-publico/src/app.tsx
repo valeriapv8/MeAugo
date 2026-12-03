@@ -3,8 +3,8 @@ import { Activity, BookOpen, Droplet, Droplets, Globe2, MapPin, Menu, Search, Wa
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
-  consultar, consultarTodas, fecha, formatoNumero, tipos, turbidez,
-  type Analisis, type Articulo, type Cuerpo, type Galeria, type Localidad, type Pagina, type Resumen,
+  consultar, consultarTodas, fecha, fechaDocumental, formatoNumero, tipos, turbidez,
+  type Analisis, type Articulo, type Cuerpo, type Galeria, type Localidad, type Pagina, type RegistroDocumental, type Resumen,
 } from './datos';
 
 const Mapa = lazy(() => import('./mapa'));
@@ -23,15 +23,18 @@ function Navegacion() {
       aria-label={abierto ? 'Cerrar menú' : 'Abrir menú'}>{abierto ? <X /> : <Menu />}</button>
     <nav id="navegacion" aria-label="Navegación principal" className={abierto ? 'abierta' : ''} onClick={() => setAbierto(false)}>
       <NavLink to="/" end>Inicio</NavLink><NavLink to="/cuerpos-de-agua">Cuerpos de agua</NavLink>
-      <NavLink to="/mapa">Mapa</NavLink><NavLink to="/articulos">Artículos</NavLink><NavLink to="/acerca">Acerca de</NavLink>
+      <NavLink to="/mapa">Mapa</NavLink><NavLink to="/articulos">Artículos</NavLink>
     </nav>
   </div></header>;
 }
 
 function Pie() {
   return <footer><div className="contenedor pie">
-    <div><Marca /><p>Monitoreo de recursos hídricos</p></div>
-    <nav aria-label="Enlaces del pie"><Link to="/cuerpos-de-agua">Cuerpos de agua</Link><Link to="/mapa">Mapa</Link><Link to="/acerca">Acerca de MeAugo</Link></nav>
+    <div><Marca /><p>Monitoreo de recursos hídricos</p>
+      <p>Fotografía de portada de <a href="https://commons.wikimedia.org/wiki/File:Bolivia_-_View_of_Copacabana_and_Lake_Titicaca.jpg">P. Hughes</a>
+        {' · '}<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+    </div>
+    <nav aria-label="Enlaces del pie"><Link to="/cuerpos-de-agua">Cuerpos de agua</Link><Link to="/mapa">Mapa</Link></nav>
   </div></footer>;
 }
 
@@ -43,9 +46,9 @@ function Encabezado({ titulo, texto, children }: { titulo: string; texto?: strin
   return <div className="encabezado">{children}<h1>{titulo}</h1>{texto && <p>{texto}</p>}</div>;
 }
 
-function Estado({ analisis }: { analisis?: Analisis }) {
+function Estado({ analisis, documental = false }: { analisis?: Analisis; documental?: boolean }) {
   const estado = analisis?.turbidez?.clasificacion;
-  return <span className={'estado ' + (estado?.toLowerCase() ?? 'sin-datos')}>{estado ? turbidez[estado] : 'Sin análisis disponible'}</span>;
+  return <span className={'estado ' + (estado?.toLowerCase() ?? 'sin-datos')}>{estado ? turbidez[estado] : documental ? 'Análisis documental' : 'Sin análisis disponible'}</span>;
 }
 
 function Tarjeta({ cuerpo }: { cuerpo: Cuerpo }) {
@@ -57,7 +60,7 @@ function Tarjeta({ cuerpo }: { cuerpo: Cuerpo }) {
         <span className="tipo">{tipos[cuerpo.tipo]}</span>
       </div>
       <div className="tarjeta-cuerpo"><h3>{cuerpo.nombre}</h3><p><MapPin size={15} aria-hidden="true" /> {cuerpo.comunidad.nombre}, {cuerpo.comunidad.municipio.nombre}</p>
-        <Estado analisis={cuerpo.analisis[0]} />
+        <Estado analisis={cuerpo.analisis[0]} documental={!!cuerpo.analisisDocumentales?.length} />
       </div>
     </Link>
   </article>;
@@ -76,20 +79,20 @@ function Inicio() {
   const articulos = useQuery({ queryKey: ['inicio-articulos'], queryFn: ({ signal }) => consultar<Pagina<Articulo>>('/articulos', { limite: 3 }, signal) });
   const datos = [
     { clave: 'cuerpos', texto: 'Cuerpos de agua', icono: Droplet },
-    { clave: 'analisis', texto: 'Muestreos publicados', icono: Activity },
-    { clave: 'comunidades', texto: 'Comunidades monitoreadas', icono: MapPin },
+    { clave: 'analisis', texto: 'Análisis disponibles', icono: Activity },
+    { clave: 'comunidades', texto: 'Comunidades registradas', icono: MapPin },
   ] as const;
   return <>
     <section className="hero"><div className="contenedor hero-contenido">
       <p className="sobrelinea"><Globe2 size={17} /> Monitoreo hídrico en Bolivia</p>
       <h1>Conoce el estado<br className="salto-hero" /> de nuestras aguas</h1>
-      <p>Explora ríos, arroyos, lagos y humedales. Consulta los resultados publicados de los muestreos de campo.</p>
+      <p>Explora ríos, arroyos, lagos y humedales. Consulta muestreos publicados y estudios de fuentes identificadas.</p>
       <div className="acciones-hero"><Link className="boton" to="/cuerpos-de-agua">Explorar cuerpos de agua</Link>
         <Link className="boton secundario" to="/mapa"><MapPin size={18} /> Ver mapa</Link></div>
     </div></section>
     <div className="contenedor indicadores" aria-label="Indicadores de monitoreo">
       {datos.map(({ clave, texto, icono: Icono }) => <div className="indicador" key={clave}><span className="icono"><Icono size={23} /></span>
-        <div><strong>{resumen.data ? formatoNumero.format(resumen.data[clave]) : '—'}</strong><span>{texto}</span></div>
+        <div><strong>{resumen.data ? formatoNumero.format(resumen.data[clave] + (clave === 'analisis' ? resumen.data.documentales ?? 0 : 0)) : '—'}</strong><span>{texto}</span></div>
       </div>)}
     </div>
     {resumen.isError && <div className="contenedor"><Mensaje error>{resumen.error.message}</Mensaje></div>}
@@ -209,23 +212,51 @@ function Medidas({ analisis }: { analisis: Analisis }) {
     <div key={etiqueta}><dt>{etiqueta}</dt><dd>{formatoNumero.format(valor!)} {unidad}</dd></div>)}</dl>;
 }
 
-function Historial({ cuerpoId }: { cuerpoId: string }) {
+function LecturasDocumentales({ registro }: { registro: RegistroDocumental }) {
+  return <>
+    {!!registro.mediciones.length && <dl className="medidas">{registro.mediciones.map(({ parametro, unidad, valor, maximo }) =>
+      <div key={parametro + unidad}><dt>{parametro}</dt><dd>
+        {formatoNumero.format(valor)}{maximo === undefined ? '' : ' a ' + formatoNumero.format(maximo)}{unidad ? ' ' + unidad : ''}
+      </dd></div>)}</dl>}
+    <p className="prelineas">{registro.detalle}</p>
+  </>;
+}
+
+function ResumenDocumental({ registro }: { registro: RegistroDocumental }) {
+  return <div className="panel">
+    <div className="titulo-fila"><h3>{registro.sitio}</h3><time dateTime={registro.fecha}>{fechaDocumental(registro.fecha)}</time></div>
+    <span className="estado sin-datos">{registro.tipo === 'Campo' ? 'Muestreo documentado' : registro.tipo}</span>
+    <LecturasDocumentales registro={registro} />
+  </div>;
+}
+
+function Historial({ cuerpoId, conCampo, registros }: { cuerpoId: string; conCampo: boolean; registros: RegistroDocumental[] }) {
   const [pagina, setPagina] = useState(1);
   const historial = useQuery({
     queryKey: ['historial', cuerpoId, pagina],
     queryFn: ({ signal }) => consultar<Pagina<Analisis>>('/cuerpos-agua/' + cuerpoId + '/analisis', { pagina }, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousData, enabled: conCampo,
   });
-  if (historial.isPending) return <Mensaje>Cargando historial…</Mensaje>;
-  if (historial.isError) return <Mensaje error>{historial.error.message}</Mensaje>;
-  if (!historial.data.total) return <Mensaje>Sin análisis disponibles.</Mensaje>;
+  if (!conCampo && !registros.length) return <Mensaje>Aún no hay registros publicados.</Mensaje>;
   return <>
-    <div className="historial">{historial.data.datos.map(analisis => <details className="panel" key={analisis.id}>
-      <summary><time dateTime={analisis.fechaMuestreo}>{fecha(analisis.fechaMuestreo)}</time> <Estado analisis={analisis} /></summary>
-      <Medidas analisis={analisis} />{analisis.observaciones && <p className="prelineas">{analisis.observaciones}</p>}
-      {analisis.archivos.length > 0 && <Multimedia galeria={analisis.archivos} nombre="Evidencia del muestreo" />}
-    </details>)}</div>
-    <Paginacion datos={historial.data} cambiar={setPagina} />
+    {conCampo && <div className="historial">
+      <h3>Muestreos de MeAugo</h3>
+      {historial.isPending && <Mensaje>Cargando historial…</Mensaje>}
+      {historial.isError && <Mensaje error>{historial.error.message}</Mensaje>}
+      {historial.data?.datos.map(analisis => <details className="panel" key={analisis.id}>
+        <summary><time dateTime={analisis.fechaMuestreo}>{fecha(analisis.fechaMuestreo)}</time> <Estado analisis={analisis} /></summary>
+        <Medidas analisis={analisis} />{analisis.observaciones && <p className="prelineas">{analisis.observaciones}</p>}
+        {analisis.archivos.length > 0 && <Multimedia galeria={analisis.archivos} nombre="Evidencia del muestreo" />}
+      </details>)}
+      {historial.data && <Paginacion datos={historial.data} cambiar={setPagina} />}
+    </div>}
+    {!!registros.length && <div className="historial">
+      <h3>Registros documentados</h3>
+      {registros.map(registro => <details className="panel registro-documental" key={registro.fecha + registro.sitio + registro.detalle}>
+        <summary><time dateTime={registro.fecha}>{fechaDocumental(registro.fecha)}</time> · {registro.sitio}</summary>
+        <LecturasDocumentales registro={registro} />
+      </details>)}
+    </div>}
   </>;
 }
 
@@ -234,6 +265,13 @@ function Detalle() {
   const cuerpo = useQuery({ queryKey: ['cuerpo', id], queryFn: ({ signal }) => consultar<Cuerpo>('/cuerpos-agua/' + id, {}, signal) });
   const serie = useQuery({ queryKey: ['evolucion', id], queryFn: ({ signal }) => consultarTodas<Analisis>('/cuerpos-agua/' + id + '/analisis', {}, signal), enabled: !!cuerpo.data?.analisis.length });
   const relacionados = useQuery({ queryKey: ['relacionados', id], queryFn: ({ signal }) => consultarTodas<Articulo>('/articulos', { cuerpoId: id }, signal), enabled: !!cuerpo.data });
+  const registros = (cuerpo.data?.analisisDocumentales ?? []).flatMap(documento => documento.registros ?? [])
+    .sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const reciente = registros[0];
+  const referenciaCampo = registros.find(registro => registro.tipo === 'Campo');
+  const referencia = referenciaCampo ?? registros.find(registro => registro.mediciones.length) ?? reciente;
+  const muestreo = cuerpo.data?.analisis[0];
+  const graficable = registros.some(registro => registro.mediciones.length > 0);
   return <div className="contenedor pagina">
     <Link className="enlace" to="/cuerpos-de-agua">Volver a cuerpos de agua</Link>
     {cuerpo.isPending && <Mensaje>Cargando ficha…</Mensaje>}
@@ -241,26 +279,45 @@ function Detalle() {
     {cuerpo.data && <><Encabezado titulo={cuerpo.data.nombre}>
       <p className="detalle-tipo">{tipos[cuerpo.data.tipo]} · {cuerpo.data.comunidad.nombre} · {cuerpo.data.comunidad.municipio.departamento.nombre}</p>
     </Encabezado><div className="detalle-rejilla">
-      <section className="panel"><h2>Información general</h2><p className="prelineas">{cuerpo.data.descripcion}</p><Estado analisis={cuerpo.data.analisis[0]} /></section>
+      <section className="panel"><h2>Información general</h2><p className="prelineas">{cuerpo.data.descripcion}</p><Estado analisis={cuerpo.data.analisis[0]} documental={!!cuerpo.data.analisisDocumentales?.length} /></section>
       <section><h2>Ubicación</h2><Suspense fallback={<Mensaje>Cargando mapa…</Mensaje>}><Mapa cuerpos={[cuerpo.data]} /></Suspense></section>
     </div>
       <section className="bloque bloque-detalle"><h2>Galería</h2><Multimedia galeria={cuerpo.data.archivos} nombre={cuerpo.data.nombre} /></section>
-      <section className="bloque bloque-detalle"><h2>Último análisis</h2>
-        {cuerpo.data.analisis[0] ? <div className="panel"><div className="titulo-fila"><time dateTime={cuerpo.data.analisis[0].fechaMuestreo}>{fecha(cuerpo.data.analisis[0].fechaMuestreo)}</time>
-          <Estado analisis={cuerpo.data.analisis[0]} /></div>
-          <Medidas analisis={cuerpo.data.analisis[0]} />
-          {cuerpo.data.analisis[0].observaciones && <p className="prelineas">{cuerpo.data.analisis[0].observaciones}</p>}
-          {cuerpo.data.analisis[0].archivos.length > 0 && <Multimedia galeria={cuerpo.data.analisis[0].archivos} nombre="Última evidencia" />}
-        </div> : <Mensaje>Sin análisis disponible.</Mensaje>}
+      {!!cuerpo.data.analisisDocumentales?.length && <section className="bloque bloque-detalle">
+        <h2>Análisis documentales</h2>
+        <div className="historial">{cuerpo.data.analisisDocumentales.map(documento => <article className="panel" key={documento.id}>
+          <h3>{documento.titulo}</h3>
+          <p className="detalle-tipo">{documento.periodo}</p>
+          <p className="prelineas">{documento.resumen}</p>
+          <ul className="medidas">{documento.resultados.map(resultado => <li className="resultado-documental" key={resultado}>{resultado}</li>)}</ul>
+        </article>)}</div>
+      </section>}
+      <section className="bloque bloque-detalle"><h2>{muestreo || referenciaCampo || !referencia ? 'Último muestreo de campo' : 'Último registro documentado'}</h2>
+        {muestreo ? <div className="panel"><div className="titulo-fila"><time dateTime={muestreo.fechaMuestreo}>{fecha(muestreo.fechaMuestreo)}</time>
+          <Estado analisis={muestreo} /></div>
+          <Medidas analisis={muestreo} />
+          {muestreo.observaciones && <p className="prelineas">{muestreo.observaciones}</p>}
+          {muestreo.archivos.length > 0 && <Multimedia galeria={muestreo.archivos} nombre="Última evidencia" />}
+        </div> : referencia ? <div className="historial">
+          <ResumenDocumental registro={referencia} />
+          {reciente && reciente !== referencia && <div className="historial">
+            <h3>Observación documentada más reciente</h3>
+            <ResumenDocumental registro={reciente} />
+          </div>}
+        </div> : <Mensaje>Aún no hay observaciones publicadas para este sitio.</Mensaje>}
         <p className="aviso">{aviso}</p>
       </section>
       <section className="bloque bloque-detalle"><h2>Evolución de las mediciones</h2>
-        {!cuerpo.data.analisis.length && <Mensaje>Las gráficas estarán disponibles cuando se publique un muestreo.</Mensaje>}
-        {cuerpo.data.analisis.length > 0 && serie.isPending && <Mensaje>Cargando mediciones…</Mensaje>}
+        {!muestreo && !graficable && <Mensaje>Aún no hay mediciones cuantitativas para graficar.</Mensaje>}
+        {muestreo && serie.isPending && <Mensaje>Cargando mediciones…</Mensaje>}
         {serie.isError && <Mensaje error>{serie.error.message}</Mensaje>}
-        {serie.data?.length ? <Suspense fallback={<Mensaje>Cargando gráficas…</Mensaje>}><Graficos analisis={serie.data} /></Suspense> : null}
+        {(graficable || serie.data?.length) ? <Suspense fallback={<Mensaje>Cargando gráficas…</Mensaje>}>
+          <Graficos analisis={serie.data ?? []} registros={registros} />
+        </Suspense> : null}
       </section>
-      <section className="bloque bloque-detalle"><h2>Historial de análisis publicados</h2><Historial key={id} cuerpoId={id} /></section>
+      <section className="bloque bloque-detalle"><h2>Historial de análisis publicados</h2>
+        <Historial key={id} cuerpoId={id} conCampo={!!muestreo} registros={registros} />
+      </section>
       <section className="bloque bloque-detalle"><h2>Artículos relacionados</h2>
         {relacionados.isPending && <Mensaje>Cargando artículos…</Mensaje>}
         {relacionados.isError && <Mensaje error>{relacionados.error.message}</Mensaje>}
@@ -303,18 +360,6 @@ function ArticuloDetalle() {
   </article>;
 }
 
-function Acerca() {
-  return <div className="contenedor pagina lectura"><Encabezado titulo="Acerca de MeAugo" texto="Plataforma académica de monitoreo de recursos hídricos." />
-    <section><h2>Cómo se obtiene la información</h2><p>Un equipo técnico registra mediciones y evidencia durante salidas de campo. El equipo administrativo revisa los análisis antes de publicarlos.</p></section>
-    <section><h2>Qué muestran las mediciones</h2><p>La turbidez describe la dispersión de luz por partículas en el agua. El caudal estima el volumen que atraviesa una sección por segundo.</p>
-      <p className="aviso">{aviso}</p></section>
-    <section><h2>Fotografía de portada</h2><p>Vista de Copacabana y el lago Titicaca, de P. Hughes.
-      {' '}<a className="enlace" href="https://commons.wikimedia.org/wiki/File:Bolivia_-_View_of_Copacabana_and_Lake_Titicaca.jpg">Fuente</a>
-      {' · '}<a className="enlace" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p></section>
-    <Link className="boton" to="/cuerpos-de-agua">Explorar el catálogo</Link>
-  </div>;
-}
-
 export default function App() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
@@ -323,6 +368,6 @@ export default function App() {
       <Route path="/" element={<Inicio />} /><Route path="/cuerpos-de-agua" element={<Explorar key="catalogo" />} />
       <Route path="/cuerpos-de-agua/:id" element={<Detalle />} /><Route path="/mapa" element={<Explorar mapa key="mapa" />} />
       <Route path="/articulos" element={<Articulos />} /><Route path="/articulos/:id" element={<ArticuloDetalle />} />
-      <Route path="/acerca" element={<Acerca />} /><Route path="*" element={<div className="contenedor pagina"><Encabezado titulo="Página no disponible" /><Link to="/">Volver al inicio</Link></div>} />
+      <Route path="*" element={<div className="contenedor pagina"><Encabezado titulo="Página no disponible" /><Link to="/">Volver al inicio</Link></div>} />
     </Routes></main><Pie /></>;
 }

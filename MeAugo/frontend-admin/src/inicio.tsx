@@ -14,7 +14,8 @@ function InicioAdmin() {
     { texto: 'Cuerpos de agua activos', valor: datos?.cuerpos, icono: Droplets, ruta: '/cuerpos-agua' },
     { texto: 'Salidas de campo', valor: datos?.salidas, icono: CalendarDays, ruta: '/salidas' },
     { texto: 'Técnicos activos', valor: datos?.tecnicos, icono: Users, ruta: '/usuarios' },
-    { texto: 'Análisis publicados', valor: datos ? datos.analisis.PUBLICADO ?? 0 : undefined, icono: Activity, ruta: '/analisis' },
+    { texto: 'Muestreos publicados', valor: datos ? datos.analisis.PUBLICADO ?? 0 : undefined, icono: Activity, ruta: '/analisis' },
+    { texto: 'Referencias documentales', valor: datos?.documentales, icono: BookOpen, ruta: '/cuerpos-agua' },
     { texto: 'Comunidades registradas', valor: datos?.comunidades, icono: MapPin, ruta: '/localidades/comunidades' },
     { texto: 'Artículos publicados', valor: datos?.articulos, icono: BookOpen, ruta: '/articulos' },
   ];

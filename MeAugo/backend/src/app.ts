@@ -1,18 +1,23 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express from 'express';
+import express, { type ErrorRequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
-import { api, rutas } from './api.controller.js';
-import archivos from './archivos.controller.js';
-import { config } from './config.js';
-import { manejarError, noEncontrado } from './errors.js';
-import { openApi } from './openapi.js';
+import { crearApi } from './adaptadores/entrada/http/api.js';
+import { crearApiArchivos } from './adaptadores/entrada/http/archivos.js';
+import { config } from './configuracion/entorno.js';
+import { manejarError } from './adaptadores/entrada/http/errores.js';
+import { noEncontrado } from './dominio/errores.js';
+import { componer } from './configuracion/composicion.js';
+import { openApi } from './adaptadores/entrada/http/openapi.js';
 
-const especificacion = openApi(rutas);
-
-export function crearApp() {
+export function crearApp(dependencias = componer()) {
+  const { api, rutas } = crearApi(dependencias);
+  const especificacion = openApi(rutas);
+  const archivos = crearApiArchivos(dependencias.archivos, dependencias.sesiones, {
+    secreto: config.FILES_INTERNAL_SECRET, limite: config.UPLOAD_MAX_BYTES,
+  });
   const app = express();
   if (config.TRUST_PROXY) app.set('trust proxy', 1);
   app.use(helmet());
@@ -32,6 +37,8 @@ export function crearApp() {
   }), swaggerUi.serve, swaggerUi.setup(especificacion, { swaggerOptions: { persistAuthorization: false } }));
   app.use('/api/v1', api);
   app.use((_req, _res, next) => next(noEncontrado()));
-  app.use(manejarError);
+  const responderError: ErrorRequestHandler = (error, req, res, next) =>
+    manejarError(dependencias.traducirErrorPrisma(error), req, res, next);
+  app.use(responderError);
   return app;
 }

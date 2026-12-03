@@ -38,6 +38,7 @@
     "@types/node": "^22.19.0",
     "@types/supertest": "^6.0.3",
     "@types/swagger-ui-express": "^4.1.8",
+    "@vitest/coverage-v8": "5.1.2",
     "supertest": "^7.1.4",
     "tsx": "^4.20.0",
     "typescript": "~5.9.3",

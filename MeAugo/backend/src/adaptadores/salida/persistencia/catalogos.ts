@@ -1,8 +1,8 @@
 import bcrypt from 'bcrypt';
-import type { Prisma } from './generado/prisma/client.js';
-import { conflicto, invalido, noEncontrado, prohibido } from './errors.js';
-import { cuerpoVisible, db, localidadCompleta, paginaDe, paginar, registrarAuditoria, usuarioVisible, type Transaccion } from './repositories.js';
-import * as s from './schemas.js';
+import type { Prisma } from '../../../generado/prisma/client.js';
+import { conflicto, invalido, noEncontrado, prohibido } from '../../../dominio/errores.js';
+import { cuerpoVisible, db, localidadCompleta, paginaDe, paginar, registrarAuditoria, usuarioVisible, type Transaccion } from './prisma.js';
+import * as s from '../../entrada/http/validaciones.js';
 
 export async function listarUsuarios(filtro: s.Entrada<typeof s.filtroUsuarios>) {
   const where: Prisma.UsuarioWhereInput = {

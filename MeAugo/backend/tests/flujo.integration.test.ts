@@ -3,8 +3,9 @@ import bcrypt from 'bcrypt';
 import supertest from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crearApp } from '../src/app.js';
-import { config } from '../src/config.js';
-import { db } from '../src/repositories.js';
+import { componer } from '../src/configuracion/composicion.js';
+import { config } from '../src/configuracion/entorno.js';
+import { db } from '../src/adaptadores/salida/persistencia/prisma.js';
 
 const origen = 'http://localhost';
 const api = '/api/v1';
@@ -12,7 +13,7 @@ const dominio = randomUUID().slice(0, 8) + '.test';
 const clave = randomBytes(24).toString('hex');
 type Agente = ReturnType<typeof supertest.agent>;
 type Acceso = { agente: Agente; csrf: string; cookie: string };
-const app = crearApp();
+const app = crearApp(componer(async () => true));
 let adminId: string;
 let tecnicoId: string;
 let otroId: string;
@@ -157,6 +158,27 @@ describe('MeAugo con PostgreSQL', () => {
     const reporte = await admin.agente.get(api + '/reportes/comunidades').query({ comunidadId: comId }).expect(200);
     expect(reporte.body.datos[0].resumen).toMatchObject({ cuerpos: 2, totalAnalisis: 1, publicados: 1 });
     await admin.agente.get(api + '/indicadores').expect(200);
+  });
+
+  it('expone referencias documentales en la ficha pública de un cuerpo activo', async () => {
+    const documento = await db.analisisDocumental.create({ data: {
+      cuerpoId, titulo: 'Referencia institucional', periodo: 'Junio de 2024',
+      resumen: 'Lectura histórica de la fuente publicada.', resultados: ['Caudal reportado'],
+      fuente: 'Organismo de monitoreo', fuenteUrl: 'https://example.org/informe',
+      registros: [{ fecha: '2024-06-01', sitio: 'Estación', tipo: 'Campo', detalle: 'Observación histórica.',
+        mediciones: [{ parametro: 'Caudal', unidad: 'm³/s', valor: 6 }] }],
+    } });
+    const ruta = api + '/publico/cuerpos-agua/' + cuerpoId;
+    const ficha = await supertest(app).get(ruta).expect(200);
+    expect(ficha.body.analisisDocumentales).toEqual([{
+      id: documento.id, titulo: documento.titulo, periodo: documento.periodo, resumen: documento.resumen,
+      resultados: documento.resultados, registros: documento.registros,
+    }]);
+    const historia = await supertest(app).get(ruta + '/analisis').expect(200);
+    expect(historia.body.datos.map((item: { id: string }) => item.id)).not.toContain(documento.id);
+    await mutar(admin, 'patch', '/cuerpos-agua/' + cuerpoId).send({ estado: 'INACTIVO' }).expect(200);
+    await supertest(app).get(ruta).expect(404);
+    await mutar(admin, 'patch', '/cuerpos-agua/' + cuerpoId).send({ estado: 'ACTIVO' }).expect(200);
   });
 
   it('serializa el registro de muestreo y la eliminación de la salida', async () => {

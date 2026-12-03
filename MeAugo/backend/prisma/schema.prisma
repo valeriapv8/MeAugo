@@ -122,11 +122,29 @@ model CuerpoAgua {
   archivos       CuerpoAguaArchivo[]
   salidas        SalidaCuerpoAgua[]
   analisis       AnalisisMuestreo[]
+  analisisDocumentales AnalisisDocumental[]
   articulos      Articulo[]
 
   @@index([estado, tipo, nombre])
   @@index([comunidadId])
   @@map("cuerpos_agua")
+}
+
+model AnalisisDocumental {
+  id          String     @id @default(uuid()) @db.Uuid
+  cuerpoId    String     @db.Uuid
+  cuerpo      CuerpoAgua @relation(fields: [cuerpoId], references: [id], onDelete: Restrict)
+  titulo      String     @db.VarChar(160)
+  periodo     String     @db.VarChar(100)
+  resumen     String     @db.Text
+  resultados  String[]
+  registros   Json       @default("[]")
+  fuente      String     @db.VarChar(160)
+  fuenteUrl   String     @db.Text
+  publicadoEn DateTime   @default(now())
+
+  @@unique([cuerpoId, titulo])
+  @@map("analisis_documentales")
 }
 
 model SalidaCampo {

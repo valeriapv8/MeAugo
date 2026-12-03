@@ -11,6 +11,9 @@ jobs:
   verificar:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: MeAugo
     services:
       postgres:
         image: postgres:16-bookworm
@@ -32,6 +35,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: MeAugo/package-lock.json
       - name: Dependencias y cliente de base de datos
         run: |
           npm ci
@@ -40,8 +44,10 @@ jobs:
         run: |
           npm run lint
           npm run typecheck
-      - name: Pruebas unitarias
-        run: npm test
+      - name: Pruebas unitarias y cobertura del backend
+        run: |
+          npm run test:coverage
+          npm test -w archivos
       - name: Migraciones y pruebas de integración
         env:
           DATABASE_URL: postgresql://meaugo_ci:meaugo_ci_local@127.0.0.1:5432/meaugo_test?schema=public
@@ -49,15 +55,37 @@ jobs:
         run: |
           npm run migrate -w backend
           npm run test:integration
-      - name: Compilar los cuatro proyectos
-        run: npm run build
-      - name: Validar y construir imágenes
-        env:
-          POSTGRES_PASSWORD: meaugo_ci_local
-          JWT_SECRET: meaugo_ci_no_es_un_secreto_de_despliegue_jwt
-          CSRF_SECRET: meaugo_ci_no_es_un_secreto_de_despliegue_csrf
-          FILES_INTERNAL_SECRET: meaugo_ci_no_es_un_secreto_de_despliegue_media
-        run: |
-          docker compose config --quiet
-          docker compose build
-          docker build -t meaugo/runner:ci infra/runner
+      - name: Guardar cobertura
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cobertura-meaugo
+          path: MeAugo/backend/coverage/
+          retention-days: 7
+  compilar:
+    needs: verificar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: MeAugo
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: MeAugo/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Compilar imágenes y ejecutar Playwright en Compose aislado
+        run: npm run test:e2e -- --capturas
+      - name: Guardar capturas de Playwright
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: capturas-meaugo
+          path: MeAugo/test-results/
+          retention-days: 7

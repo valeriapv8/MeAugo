@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const captura = process.argv.includes('--capturas');
+assert.match(process.env.COMPOSE_PROJECT_NAME ?? '', /^meaugo-e2e-[a-f0-9]{10}$/, 'Ejecuta npm run test:e2e para crear el entorno aislado.');
+const captura = process.env.MEAUGO_E2E_CAPTURAS === '1';
 const anchos = [360, 768, 1024, 1440];
-const publico = 'https://meaugo.test';
-const panel = 'https://admin.meaugo.test';
+const publico = 'https://meaugo.test:' + process.env.MEAUGO_E2E_PORT;
+const panel = 'https://admin.meaugo.test:' + process.env.MEAUGO_E2E_PORT;
 const demo = 'de010000-0000-4000-8000-000000000001';
 const salida = 'de010000-0000-4000-8000-000000000002';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPioAAAAASUVORK5CYII=', 'base64');
@@ -47,8 +48,64 @@ async function autenticar(pagina, email, clave, titulo) {
   await pagina.getByRole('heading', { level: 1, name: titulo }).waitFor();
 }
 
-async function flujoDeCampo(visita, admin, tecnico) {
-  await ver(tecnico, panel + '/salidas/' + salida + '/muestreo?cuerpo=' + demo, 'Registrar muestreo');
+function escritura(pagina, ruta, metodo = 'POST') {
+  return pagina.waitForResponse(respuesta => new URL(respuesta.url()).pathname === '/api/v1' + ruta && respuesta.request().method() === metodo);
+}
+
+async function programarEnPanel(admin) {
+  await ver(admin, panel + '/localidades/comunidades', 'Comunidades');
+  await admin.getByRole('button', { name: 'Registrar comunidad' }).click();
+  const comunidad = admin.getByRole('dialog');
+  await comunidad.getByLabel('Departamento').selectOption({ label: 'La Paz' });
+  await comunidad.getByLabel('Municipio').selectOption({ label: 'Copacabana' });
+  await comunidad.getByLabel('Nombre').fill('Comunidad de prueba Playwright');
+  const alta = escritura(admin, '/comunidades');
+  await comunidad.getByRole('button', { name: 'Guardar', exact: true }).click();
+  assert.equal((await alta).status(), 201);
+  await comunidad.waitFor({ state: 'hidden' });
+
+  await ver(admin, panel + '/cuerpos-agua', 'Cuerpos de agua');
+  await admin.getByRole('button', { name: 'Registrar cuerpo de agua' }).click();
+  const cuerpo = admin.getByRole('dialog');
+  await cuerpo.getByLabel('Departamento').selectOption({ label: 'La Paz' });
+  await cuerpo.getByLabel('Municipio').selectOption({ label: 'Copacabana' });
+  await cuerpo.locator('select[name="comunidadId"]').selectOption({ label: 'Comunidad de prueba Playwright' });
+  await cuerpo.getByLabel('Nombre', { exact: true }).fill('Lago de prueba Playwright');
+  await cuerpo.locator('select[name="tipo"]').selectOption('LAGO');
+  await cuerpo.getByLabel('Descripción').fill('Registro reproducible de la prueba de navegador.');
+  await cuerpo.getByLabel('Latitud').fill('-16.16');
+  await cuerpo.getByLabel('Longitud').fill('-69.09');
+  const galeria = admin.waitForResponse(r => r.url().includes('/media?destino=GALERIA') && r.request().method() === 'POST');
+  await cuerpo.getByLabel('Galería').setInputFiles('frontend-publico/public/paisaje-titicaca.jpg');
+  assert.equal((await galeria).status(), 201);
+  await cuerpo.getByRole('button', { name: 'Quitar archivo 1' }).waitFor();
+  const guardar = escritura(admin, '/cuerpos-agua');
+  await cuerpo.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const respuestaCuerpo = await guardar;
+  assert.equal(respuestaCuerpo.status(), 201);
+  const { id: cuerpoId } = await respuestaCuerpo.json();
+  await cuerpo.waitFor({ state: 'hidden' });
+
+  await ver(admin, panel + '/salidas', 'Salidas de campo');
+  await admin.getByRole('button', { name: 'Programar salida', exact: true }).click();
+  const salidaNueva = admin.getByRole('dialog');
+  await salidaNueva.getByLabel('Fecha inicial').fill('2026-04-17');
+  await salidaNueva.getByLabel('Fecha final').fill('2026-04-18');
+  await salidaNueva.getByLabel('Descripción').fill('Salida de prueba Playwright');
+  await salidaNueva.getByRole('checkbox', { name: 'Técnico de demostración' }).check();
+  await salidaNueva.getByRole('checkbox', { name: 'Lago de prueba Playwright' }).check();
+  const programar = escritura(admin, '/salidas');
+  await salidaNueva.getByRole('button', { name: 'Programar', exact: true }).click();
+  const respuestaSalida = await programar;
+  assert.equal(respuestaSalida.status(), 201);
+  const { id: salidaId } = await respuestaSalida.json();
+  return { cuerpoId, salidaId };
+}
+
+async function flujoDeCampo(visita, admin, tecnico, { cuerpoId, salidaId }) {
+  await ver(tecnico, panel + '/salidas', 'Mis salidas asignadas');
+  await tecnico.getByText('Salida de prueba Playwright', { exact: true }).waitFor();
+  await ver(tecnico, panel + '/salidas/' + salidaId + '/muestreo?cuerpo=' + cuerpoId, 'Registrar muestreo');
   await tecnico.getByLabel('Fecha de muestreo').fill('2026-04-17');
   await tecnico.getByLabel('Turbidez (NTU)', { exact: true }).fill('5');
   await tecnico.getByLabel('Ancho (m)', { exact: true }).fill('5');
@@ -85,6 +142,18 @@ async function flujoDeCampo(visita, admin, tecnico) {
   }, evidencia);
   assert.equal(visible.estado, 200);
   assert.deepEqual(Buffer.from(visible.contenido), png);
+  assert.equal(await visita.evaluate(async url => {
+    const respuesta = await fetch(url, { headers: { Range: 'bytes=0-7' } });
+    return respuesta.status;
+  }, evidencia), 206);
+  await ver(visita, publico + '/cuerpos-de-agua/' + cuerpoId, 'Lago de prueba Playwright');
+  await visita.locator('.galeria img').first().waitFor();
+  const historial = visita.locator('section').filter({ has: visita.getByRole('heading', { name: 'Historial de análisis publicados' }) });
+  await historial.locator('summary').first().click();
+  await historial.getByText('6 m³/s', { exact: true }).waitFor();
+  await ver(admin, panel + '/reportes', 'Reportes por comunidad');
+  await admin.getByRole('row').filter({ hasText: 'Comunidad de prueba Playwright' }).waitFor();
+  writeFileSync(process.env.MEAUGO_E2E_RESULTADO, JSON.stringify({ cuerpoId, analisisId: analisis.id, archivoId: archivo.id, png: png.toString('base64') }));
   console.info('Registro técnico, carga, observación y publicación multimedia comprobados desde la interfaz.');
 }
 
@@ -93,7 +162,7 @@ try {
   const visita = await contexto();
   const admin = await contexto();
   const tecnico = await contexto();
-  await autenticar(admin.pagina, process.env.MEAUGO_VERIFICACION_ADMIN, process.env.MEAUGO_VERIFICACION_CLAVE, 'Resumen de monitoreo');
+  await autenticar(admin.pagina, process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD, 'Resumen de monitoreo');
   await autenticar(tecnico.pagina, process.env.DEMO_TECNICO_EMAIL, process.env.DEMO_PASSWORD, /Hola,/);
   await ver(visita.pagina, publico, /Conoce el estado/);
   const portada = await visita.pagina.evaluate(async () => {
@@ -137,7 +206,7 @@ try {
   await formulario.locator('select[name="comunidadId"]:enabled').waitFor();
   assert.ok(await formulario.locator('select[name="comunidadId"]').inputValue(), 'La comunidad existente debe seguir seleccionada al editar.');
   await formulario.locator('.leaflet-marker-icon').waitFor();
-  if (process.argv.includes('--flujo') && await formulario.locator('.miniaturas img').count() === 0) {
+  if (await formulario.locator('.miniaturas img').count() === 0) {
     const carga = admin.pagina.waitForResponse(respuesta => respuesta.url().includes('/media?destino=GALERIA') && respuesta.request().method() === 'POST');
     await formulario.getByLabel('Galería').setInputFiles('frontend-publico/public/paisaje-titicaca.jpg');
     assert.equal((await carga).status(), 201, 'Carga JPEG al editar la galería');
@@ -155,7 +224,8 @@ try {
   await ver(visita.pagina, publico + '/mapa', 'Mapa de cuerpos de agua');
   await visita.pagina.locator('.leaflet-container').waitFor();
   await visita.pagina.locator('.leaflet-marker-icon[title="Lago de demostración"]').waitFor();
-  if (process.argv.includes('--flujo')) await flujoDeCampo(visita.pagina, admin.pagina, tecnico.pagina);
+  const programacion = await programarEnPanel(admin.pagina);
+  await flujoDeCampo(visita.pagina, admin.pagina, tecnico.pagina, programacion);
   assert.deepEqual(errores, [], 'Errores de ejecución en navegador');
   console.info('Navegación por rol, diálogo con teclado, mapa y cálculo de caudal verificados.');
 } finally {

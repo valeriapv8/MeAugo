@@ -208,6 +208,7 @@ export function Cuerpos() {
   const [tipo, setTipo] = useState('');
   const [estado, setEstado] = useState('');
   const [editor, editar] = useState<Cuerpo | 'nuevo' | null>(null);
+  const [documentos, mostrarDocumentos] = useState<Cuerpo | null>(null);
   const ubicacion = useFiltroUbicacion();
   const { departamentoId, municipioId, comunidadId } = ubicacion;
   const listado = useListado<Cuerpo>('/cuerpos-agua', { buscar, tipo, estado, departamentoId, municipioId, comunidadId });
@@ -222,9 +223,20 @@ export function Cuerpos() {
       { nombre: 'Nombre', celda: c => <strong>{c.nombre}</strong> }, { nombre: 'Tipo', celda: c => tipos[c.tipo] },
       { nombre: 'Ubicación', celda: c => c.comunidad.nombre + ', ' + c.comunidad.municipio.nombre },
       { nombre: 'Estado', celda: c => <Estado tipo={c.estado}>{c.estado === 'ACTIVO' ? 'Activo' : 'Inactivo'}</Estado> },
-      { nombre: 'Acciones', celda: c => <button className="texto-boton" onClick={() => editar(c)}><Edit3 size={15} />Editar</button> },
+      { nombre: 'Acciones', celda: c => <div className="acciones-tabla">
+        <button className="texto-boton" onClick={() => editar(c)}><Edit3 size={15} />Editar</button>
+        {!!c.analisisDocumentales?.length && <button className="texto-boton" onClick={() => mostrarDocumentos(c)}>Ver análisis documentales</button>}
+      </div> },
     ]} />}</Lista>
     {editor && <EditarCuerpo cuerpo={editor === 'nuevo' ? undefined : editor} cerrar={() => editar(null)} />}
+    {documentos && <Modal titulo={'Análisis documentales · ' + documentos.nombre} cerrar={() => mostrarDocumentos(null)} amplio>
+      <div className="formulario">{documentos.analisisDocumentales.map(documento => <article className="panel" key={documento.id}>
+        <h3>{documento.titulo}</h3>
+        <p className="nota">{documento.periodo}</p>
+        <p className="prelineas">{documento.resumen}</p>
+        <ul className="mediciones">{documento.resultados.map(resultado => <li key={resultado}>{resultado}</li>)}</ul>
+      </article>)}</div>
+    </Modal>}
   </>;
 }
 

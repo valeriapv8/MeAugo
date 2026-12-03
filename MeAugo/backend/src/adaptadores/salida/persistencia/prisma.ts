@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Prisma, PrismaClient } from './generado/prisma/client.js';
-import { noEncontrado } from './errors.js';
+import { Prisma, PrismaClient } from '../../../generado/prisma/client.js';
+import { noEncontrado } from '../../../dominio/errores.js';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 });
 export const db = new PrismaClient({ adapter });
@@ -27,6 +27,10 @@ export const cuerpoVisible = {
   comunidad: { include: localidadCompleta },
   archivos: multimedia,
   analisis: { where: { estado: 'PUBLICADO' }, orderBy: ordenAnalisis, take: 1, select: medicionesPublicas },
+  analisisDocumentales: {
+    orderBy: [{ publicadoEn: 'desc' }, { id: 'asc' }],
+    select: { id: true, titulo: true, periodo: true, resumen: true, resultados: true, registros: true },
+  },
 } satisfies Prisma.CuerpoAguaSelect;
 
 export const salidaVisible = {

@@ -1,5 +1,18 @@
-import type { ClasificacionTurbidez } from './generado/prisma/enums.js';
-import { invalido } from './errors.js';
+import { invalido } from './errores.js';
+
+export const roles = ['ADMINISTRATIVO', 'TECNICO'] as const;
+export type Rol = (typeof roles)[number];
+export type UsuarioSesion = { id: string; nombre: string; email: string; rol: Rol; activo: boolean };
+export type EstadoAnalisis = 'PENDIENTE' | 'OBSERVADO' | 'PUBLICADO';
+export type ClasificacionTurbidez = 'MUY_CLARA' | 'CLARA' | 'LIGERAMENTE_TURBIA' | 'TURBIA' | 'MUY_TURBIA';
+
+export function rolPermitido(rol: Rol, habilitados: Rol[]) {
+  return habilitados.includes(rol);
+}
+
+export function usuarioActivo(usuario: { activo: boolean }) {
+  return usuario.activo;
+}
 
 export function clasificarTurbidez(ntu: number): ClasificacionTurbidez {
   if (!Number.isFinite(ntu) || ntu < 0) throw invalido('La turbidez debe ser un número finito no negativo.');
@@ -21,13 +34,17 @@ export function calcularCaudal(ancho: number, profundidad: number, velocidad: nu
 }
 
 export function validarFechas(inicio: string, final: string) {
-  return final >= inicio;
+  return [inicio, final].every(valor => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
+    const fecha = new Date(valor);
+    return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === valor;
+  }) && final >= inicio;
 }
 
 export function puedeModificarSalida(cantidadAnalisis: number) {
   return cantidadAnalisis === 0;
 }
 
-export function puedeRevisarAnalisis(estado: 'PENDIENTE' | 'OBSERVADO' | 'PUBLICADO') {
+export function puedeRevisarAnalisis(estado: EstadoAnalisis) {
   return estado !== 'PUBLICADO';
 }

@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { roles } from '../../../dominio/reglas.js';
 
 export const id = z.uuid();
-export const rol = z.enum(['ADMINISTRATIVO', 'TECNICO']);
+export const rol = z.enum(roles);
 export const tipoAgua = z.enum(['RIO', 'ARROYO', 'LAGO', 'HUMEDAL']);
 export const estadoCuerpo = z.enum(['ACTIVO', 'INACTIVO']);
 export const estadoAnalisis = z.enum(['PENDIENTE', 'OBSERVADO', 'PUBLICADO']);

@@ -1,0 +1,22 @@
+# El proyecto y las credenciales se crean en scripts/probar-e2e.mjs.
+services:
+  proxy:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:${MEAUGO_E2E_PORT:?Ejecuta npm run test:e2e}:443"
+  balancer:
+    container_name: !reset null
+  frontend-publico-a:
+    container_name: !reset null
+  frontend-publico-b:
+    container_name: !reset null
+  frontend-admin:
+    container_name: !reset null
+  backend:
+    container_name: !reset null
+    environment:
+      ALLOWED_ORIGINS: https://meaugo.test:${MEAUGO_E2E_PORT},https://admin.meaugo.test:${MEAUGO_E2E_PORT}
+  archivos:
+    container_name: !reset null
+  db:
+    container_name: !reset null

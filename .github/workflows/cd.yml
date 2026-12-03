@@ -5,17 +5,40 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: meaugo-despliegue
   cancel-in-progress: false
 
 jobs:
+  autorizar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Exigir CI aprobado para este commit de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          respuesta=$(curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            --data-urlencode "head_sha=$GITHUB_SHA" --data 'branch=main' --data 'event=push' --data 'per_page=1' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs")
+          if ! jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .status == "completed" and .conclusion == "success"' <<< "$respuesta" >/dev/null; then
+            echo '::error::El último CI de este commit de main debe haber terminado correctamente.'
+            exit 1
+          fi
   desplegar:
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, meaugo]
+    needs: autorizar
+    runs-on: [self-hosted, linux, x64, meaugo]
     environment: meaugo
     timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: MeAugo
     env:
       COMPOSE_FILE: ${{ vars.MEAUGO_COMPOSE_FILE || 'compose.yaml' }}
       MEAUGO_VERSION: ${{ github.sha }}
@@ -25,6 +48,7 @@ jobs:
       MEAUGO_MEDIA_HOST: ${{ vars.MEAUGO_MEDIA_HOST || 'media.meaugo.test' }}
       MEAUGO_SSL_VOLUME: ${{ vars.MEAUGO_SSL_VOLUME || 'meaugo_ssl' }}
       MEAUGO_MODO_TLS: ${{ vars.MEAUGO_MODO_TLS || 'local' }}
+      MEAUGO_CA_PEM: ${{ vars.MEAUGO_CA_PEM }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
       CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
@@ -42,12 +66,21 @@ jobs:
         run: docker compose build
       - name: Aplicar migraciones
         run: |
-          docker compose up -d --wait db
+          if [[ -z $(docker compose ps -q db) ]]; then docker compose up -d --wait db; fi
+          docker compose run --rm --no-deps --entrypoint node backend --input-type=module -e '
+            import { db } from "/app/backend/dist/adaptadores/salida/persistencia/prisma.js";
+            try { await db.$queryRaw`SELECT 1`; }
+            catch { console.error("No se pudo conectar a PostgreSQL con la configuración propuesta."); process.exitCode = 1; }
+            finally { await db.$disconnect(); }
+          '
           docker compose run --rm --no-deps --entrypoint npm backend run migrate -w backend
       - name: Desplegar
         run: docker compose up -d --no-build --wait --wait-timeout 180
       - name: Verificar HTTPS, servicios y réplicas
-        run: bash scripts/smoke-despliegue.sh
+        run: |
+          docker compose exec -T proxy nginx -t
+          docker compose exec -T balancer nginx -t
+          bash scripts/smoke-despliegue.sh
       - name: Reportar fallo
         if: failure()
         run: |

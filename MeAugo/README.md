@@ -5,7 +5,7 @@ MeAugo gestiona el monitoreo de ríos, arroyos, lagos y humedales. El equipo té
 ## Inicio local en Windows
 
 1. Instala Node.js 22 LTS, Git for Windows y Docker Desktop con el motor Linux. Abre PowerShell en este directorio.
-2. Prepara los secretos locales y el certificado. El script usa OpenSSL de Git for Windows o el ejecutable indicado en `MEAUGO_OPENSSL`.
+2. Prepara los secretos locales y el certificado. Una instalación nueva genera una CA local y un certificado con OpenSSL en un contenedor temporal. El script conserva los certificados existentes.
 
    ```powershell
    node scripts/preparar-local.mjs
@@ -14,7 +14,7 @@ MeAugo gestiona el monitoreo de ríos, arroyos, lagos y humedales. El equipo té
    ```
 
 3. Configura los dominios en el archivo `hosts` y la confianza de TLS local según la [guía de despliegue](docs/DEPLOYMENT.md).
-4. Crea el administrador inicial y, si deseas cargar registros académicos, sigue el [guion de demostración](docs/DEMO.md).
+4. Crea el [administrador inicial](docs/DEPLOYMENT.md#administrador-inicial) y carga el [catálogo de cuerpos de agua de Bolivia](docs/DATABASE.md#catálogo-inicial-de-bolivia).
 
 | Servicio | URL local |
 | --- | --- |
@@ -33,8 +33,11 @@ npm run generate -w backend
 npm run lint
 npm run typecheck
 npm test
+npm run test:coverage
 node scripts/probar-integracion.mjs
 npm run build
+npx playwright install chromium
+npm run test:e2e
 node scripts/verificar-infra.mjs
 ```
 
@@ -50,5 +53,6 @@ La [guía de pruebas](docs/TESTING.md) incluye los modos de alta disponibilidad,
 - [Pruebas y procedimientos de verificación](docs/TESTING.md)
 - [Seguridad y permisos](docs/SECURITY.md)
 - [Guion de demostración](docs/DEMO.md)
+- [Preguntas y demostración para la defensa](docs/DEFENSA.md)
 
 Fotografía de portada de P. Hughes, servida con la versión de 1280 píxeles publicada en Wikimedia Commons. [Archivo original](https://commons.wikimedia.org/wiki/File:Bolivia_-_View_of_Copacabana_and_Lake_Titicaca.jpg) · [Licencia CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

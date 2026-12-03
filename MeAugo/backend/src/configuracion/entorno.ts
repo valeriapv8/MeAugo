@@ -11,6 +11,7 @@ export const config = z.object({
   ALLOWED_ORIGINS: z.string().default('https://meaugo.test,https://admin.meaugo.test,https://api.meaugo.test,https://media.meaugo.test')
     .transform(value => value.split(',').map(v => v.trim()).filter(Boolean))
     .pipe(z.array(z.url()).min(1)),
+  FILES_URL: z.url().default('http://archivos:3001'),
   UPLOAD_MAX_BYTES: z.coerce.number().int().min(1).max(80 * 1024 * 1024).default(50 * 1024 * 1024),
   ORPHAN_GRACE_HOURS: z.coerce.number().int().positive().default(24),
 }).superRefine((value, ctx) => {

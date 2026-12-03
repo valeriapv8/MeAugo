@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, mkdir, opendir, rename, stat, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -74,6 +74,25 @@ export async function crearServicio(opciones: Opciones) {
   app.get('/salud', async (_req, res) => {
     await access(base, constants.R_OK | constants.W_OK);
     res.json({ estado: 'ok', almacenamiento: 'ok' });
+  });
+
+  app.head('/internal/almacenamiento/:id', async (req, res) => {
+    const entregado = Buffer.from(req.get('x-meaugo-interno') ?? '');
+    const esperado = Buffer.from(opciones.secreto);
+    if (entregado.length !== esperado.length || !timingSafeEqual(entregado, esperado)) {
+      throw new ErrorArchivos(403, 'PROHIBIDO', 'No tienes permiso para esta operación.');
+    }
+    const archivo = join(base, idArchivo.parse(req.params.id));
+    try {
+      const datos = await stat(archivo);
+      if (datos.isFile()) {
+        res.set('X-Meaugo-Tamanio', String(datos.size)).status(204).end();
+        return;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    throw new ErrorArchivos(404, 'NO_ENCONTRADO', 'El archivo no está disponible.');
   });
 
   app.use('/media', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });

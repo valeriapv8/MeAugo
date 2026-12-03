@@ -13,3 +13,8 @@ backups/
 *.log
 .local-*
 test-results/
+playwright-report/
+*.key
+*.pem
+*.pfx
+*.p12

@@ -7,12 +7,16 @@ export type Municipio = Localidad & { departamento: Localidad };
 export type Comunidad = Localidad & { municipio: Municipio };
 export type Archivo = { id: string; mime: string; tamanio: number };
 export type Galeria = { archivo: Archivo }[];
+export type AnalisisDocumental = {
+  id: string; titulo: string; periodo: string; resumen: string; resultados: string[];
+};
 export type TipoAgua = 'RIO' | 'ARROYO' | 'LAGO' | 'HUMEDAL';
 export type EstadoCuerpo = 'ACTIVO' | 'INACTIVO';
 export type EstadoAnalisis = 'PENDIENTE' | 'OBSERVADO' | 'PUBLICADO';
 export type Cuerpo = {
   id: string; nombre: string; tipo: TipoAgua; descripcion: string; comunidadId: string; comunidad: Comunidad;
   latitud: number; longitud: number; estado: EstadoCuerpo; archivos: Galeria; analisis: Analisis[];
+  analisisDocumentales: AnalisisDocumental[];
 };
 export type Salida = {
   id: string; descripcion: string; fechaInicio: string; fechaFinal: string; administrativo: Localidad;
@@ -35,6 +39,7 @@ export type Articulo = {
 export type Indicadores = {
   cuerpos: number; salidas: number; tecnicos: number; comunidades: number; articulos: number;
   analisis: Partial<Record<EstadoAnalisis, number>>;
+  documentales: number;
 };
 export type Reporte = Comunidad & {
   resumen: { cuerpos: number; totalAnalisis: number; publicados: number; ultimoMuestreo: string | null };

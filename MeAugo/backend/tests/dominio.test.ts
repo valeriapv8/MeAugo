@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rolPermitido, usuarioActivo } from '../src/auth.js';
-import { calcularCaudal, clasificarTurbidez, puedeModificarSalida, puedeRevisarAnalisis, validarFechas } from '../src/domain.js';
-import { registrarAnalisis, revision, salida } from '../src/schemas.js';
+import { calcularCaudal, clasificarTurbidez, puedeModificarSalida, puedeRevisarAnalisis, validarFechas, rolPermitido, usuarioActivo } from '../src/dominio/reglas.js';
+import { registrarAnalisis, revision, salida } from '../src/adaptadores/entrada/http/validaciones.js';
 
 describe('turbidez en NTU', () => {
   it.each([
@@ -27,6 +26,8 @@ describe('fechas, permisos y transiciones', () => {
     expect(validarFechas('2026-03-01', '2026-03-01')).toBe(true);
     expect(validarFechas('2026-03-01', '2026-03-02')).toBe(true);
     expect(validarFechas('2026-03-02', '2026-03-01')).toBe(false);
+    expect(validarFechas('2026-02-30', '2026-03-02')).toBe(false);
+    expect(validarFechas('fecha', '2026-03-02')).toBe(false);
     expect(salida.shape.fechaFinal.safeParse('2026-02-30').success).toBe(false);
   });
   it('autoriza según rol y estado activo', () => {

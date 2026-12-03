@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
-import { db } from './repositories.js';
-import { clave, email } from './schemas.js';
-import { calcularCaudal, clasificarTurbidez } from './domain.js';
+import { db } from './adaptadores/salida/persistencia/prisma.js';
+import { clave, email } from './adaptadores/entrada/http/validaciones.js';
+import { calcularCaudal, clasificarTurbidez } from './dominio/reglas.js';
 
 async function sembrar() {
   if (process.env.NODE_ENV !== 'development') throw new Error('Seed disponible únicamente en desarrollo.');

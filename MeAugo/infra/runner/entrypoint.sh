@@ -1,4 +1,3 @@
-#!/usr/bin/env bash
 set -euo pipefail
 umask 077
 
@@ -29,6 +28,7 @@ case "${1:-ejecutar}" in
     : "${RUNNER_URL:?Define RUNNER_URL con la URL privada del repositorio}"
     [[ ! -f .runner ]] || { echo 'Este volumen ya contiene un registro.' >&2; exit 1; }
     IFS= read -rs token
+    token=$(printf '%s' "$token" | tr -d '[:space:]')
     [[ -n "$token" ]] || { echo 'Se requiere un token de registro por stdin.' >&2; exit 1; }
     gosu runner ./config.sh --unattended --url "$RUNNER_URL" --token "$token" \
       --name meaugo-runner --labels meaugo --work _work

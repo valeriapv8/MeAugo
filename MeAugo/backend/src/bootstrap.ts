@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt';
-import { db } from './repositories.js';
-import { clave, email, nombre } from './schemas.js';
+import { db } from './adaptadores/salida/persistencia/prisma.js';
+import { clave, email, nombre } from './adaptadores/entrada/http/validaciones.js';
 
 async function crearPrimerAdministrador() {
   const perfil = {
