@@ -7,6 +7,7 @@ COPY backend/package.json ./backend/
 COPY archivos/package.json ./archivos/
 COPY frontend-admin/package.json ./frontend-admin/
 COPY frontend-publico/package.json ./frontend-publico/
+RUN chmod a+r package.json package-lock.json backend/package.json archivos/package.json frontend-admin/package.json frontend-publico/package.json
 
 FROM base AS build
 COPY backend/prisma ./backend/prisma
