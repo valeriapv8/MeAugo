@@ -1,6 +1,6 @@
 # API y multimedia
 
-OpenAPI 3.1 se genera a partir de las rutas y esquemas Zod del backend. La especificación está en `/api/v1/openapi.json` y Swagger UI en `/api/v1/documentacion/`. El dominio API local es `https://api.meaugo.test`. Para operar con la sesión del panel en Swagger, abre la documentación desde `https://admin.meaugo.test/api/v1/documentacion/`.
+OpenAPI 3.1 se genera a partir de las rutas y esquemas Zod del backend. La especificación está en `/api/v1/openapi.json` y Swagger UI en `/api/v1/documentacion/`. La API y el panel comparten el origen `http://localhost`. Para operar con la sesión del panel, inicia sesión y abre Swagger en ese mismo origen.
 
 ## Convenciones
 
@@ -44,6 +44,6 @@ Las observaciones de `analisisDocumentales[].registros` incluyen `fecha` con la 
 
 En el origen del panel, `POST /media?destino=GALERIA` o `POST /media?destino=MUESTREO` recibe un campo multipart `archivo`. Devuelve HTTP 201 y el identificador, tipo MIME y tamaño. Los formularios referencian el identificador al guardar. Las operaciones galería y muestreo requieren el rol correspondiente.
 
-`GET /media/:id` verifica autorización en cada solicitud. Admite `Range` y devuelve 206 cuando corresponde. El origen multimedia ofrece `GET /salud`. Un archivo vinculado a un cuerpo activo o a un muestreo publicado de un cuerpo activo se puede consultar desde el portal. Las evidencias pendientes y observadas requieren una sesión autorizada.
+`GET /media/:id` verifica autorización en cada solicitud. Admite `Range` y devuelve 206 cuando corresponde. El proxy publica la comprobación de salud en `GET /media/salud`. Un archivo vinculado a un cuerpo activo o a un muestreo publicado de un cuerpo activo se puede consultar desde el portal. Las evidencias pendientes y observadas requieren una sesión autorizada.
 
 Antes de registrar metadatos, el backend verifica existencia y tamaño con `HEAD /internal/almacenamiento/:id` en el microservicio. La petición usa el secreto interno y la red `servicios`. Nginx expone las rutas de API y multimedia públicas de este documento.

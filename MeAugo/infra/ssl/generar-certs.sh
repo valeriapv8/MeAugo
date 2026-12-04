@@ -20,22 +20,20 @@ openssl x509 -in "$ca/ca.crt" -noout -checkend 86400
 
 if [ ! -e "$salida/fullchain.pem" ] && [ ! -e "$salida/privkey.pem" ]; then
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$nuevo/privkey.pem"
-  openssl req -new -key "$nuevo/privkey.pem" -subj '/CN=meaugo.test' -out "$nuevo/servidor.csr"
+  openssl req -new -key "$nuevo/privkey.pem" -subj '/CN=localhost' -out "$nuevo/servidor.csr"
   cat > "$nuevo/ext" <<'EOF'
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
-subjectAltName=DNS:meaugo.test,DNS:admin.meaugo.test,DNS:api.meaugo.test,DNS:media.meaugo.test
+subjectAltName=DNS:localhost
 EOF
   openssl x509 -req -in "$nuevo/servidor.csr" -CA "$ca/ca.crt" -CAkey "$ca/ca.key" \
     -days 365 -sha256 -extfile "$nuevo/ext" -out "$nuevo/fullchain.pem"
-  openssl verify -purpose sslserver -CAfile "$ca/ca.crt" "$nuevo/fullchain.pem"
+  openssl verify -purpose sslserver -verify_hostname localhost -CAfile "$ca/ca.crt" "$nuevo/fullchain.pem"
   mv "$nuevo/privkey.pem" "$nuevo/fullchain.pem" "$salida/"
 fi
 test -s "$salida/privkey.pem" && test -s "$salida/fullchain.pem"
 openssl pkey -in "$salida/privkey.pem" -pubout -out "$nuevo/clave.pub"
 openssl x509 -in "$salida/fullchain.pem" -pubkey -noout > "$nuevo/cert.pub"
 cmp -s "$nuevo/clave.pub" "$nuevo/cert.pub"
-for dominio in meaugo.test admin.meaugo.test api.meaugo.test media.meaugo.test; do
-  openssl verify -purpose sslserver -verify_hostname "$dominio" -CAfile "$ca/ca.crt" "$salida/fullchain.pem"
-done
+openssl verify -purpose sslserver -verify_hostname localhost -CAfile "$ca/ca.crt" "$salida/fullchain.pem"

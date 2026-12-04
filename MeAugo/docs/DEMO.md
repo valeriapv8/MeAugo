@@ -2,7 +2,7 @@
 
 ## Catálogo local
 
-Abre [el catálogo público](https://meaugo.test/cuerpos-de-agua) para recorrer los nueve departamentos. Una ficha muestra los valores disponibles, el historial, las gráficas y el artículo asociado. El panel administrativo y técnico está en [admin.meaugo.test](https://admin.meaugo.test).
+Abre [el catálogo público](http://localhost/cuerpos-de-agua) para recorrer los nueve departamentos. Una ficha muestra los valores disponibles, el historial, las gráficas y el artículo asociado. El panel administrativo y técnico está en [localhost/admin/](http://localhost/admin/).
 
 ## Flujo de escritura y persistencia
 
@@ -15,7 +15,7 @@ Playwright crea una comunidad y un cuerpo con galería, programa una salida y as
 ## Alta disponibilidad y CI/CD
 
 ```powershell
-node scripts/verificar-infra.mjs --usar-dns --replica
+node scripts/verificar-infra.mjs --replica
 ```
 
 La comprobación registra qué réplica respondió, detiene A, comprueba que B mantiene el portal y vuelve a habilitar ambas. Los escenarios académico correcto y con fallo de prueba están en la [guía de defensa](DEFENSA.md#demostración).

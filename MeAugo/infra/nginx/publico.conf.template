@@ -3,6 +3,7 @@ server {
     root /usr/share/nginx/html;
     server_tokens off;
     add_header X-Served-By ${MEAUGO_REPLICA} always;
+    sub_filter 'data-replica="local"' 'data-replica="${MEAUGO_REPLICA}"';
     location = /healthz { access_log off; return 200 "ok\n"; }
     location /assets/ { try_files $uri =404; expires 365d; }
     location = /index.html { expires -1; }

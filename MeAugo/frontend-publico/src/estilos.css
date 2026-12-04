@@ -16,6 +16,8 @@ button, select, summary { cursor: pointer; }
 .salto { position: fixed; top: 8px; left: 12px; transform: translateY(-200%); z-index: 20; background: white; border-radius: 8px; padding: 8px 16px; color: #082f49; }
 .salto:focus { transform: none; }
 .cabecera { background: #fff; border-bottom: 1px solid #e3edf2; }
+[data-replica="frontend-publico-a"] .cabecera { background: #dbeafe; border-bottom-color: #93c5fd; }
+[data-replica="frontend-publico-b"] .cabecera { background: #ffedd5; border-bottom-color: #fdba74; }
 .cabecera-interior { display: flex; justify-content: space-between; align-items: center; min-height: 76px; gap: 24px; }
 .marca { display: inline-flex; align-items: center; gap: 11px; font-size: 1.52rem; }
 .marca > span { width: 40px; height: 40px; border-radius: 12px; background: #e0f2fe; color: #0369a1; display: grid; place-items: center; }

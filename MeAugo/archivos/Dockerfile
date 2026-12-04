@@ -19,7 +19,7 @@ ENV NODE_ENV=production
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/archivos/dist ./dist
-COPY archivos/package.json ./
+COPY --chmod=644 archivos/package.json ./
 USER node
 EXPOSE 3001
 CMD ["node", "dist/index.js"]

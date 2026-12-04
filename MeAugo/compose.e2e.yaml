@@ -3,6 +3,7 @@ services:
   proxy:
     container_name: !reset null
     ports: !override
+      - "127.0.0.1:${MEAUGO_E2E_HTTP_PORT:?Ejecuta npm run test:e2e}:80"
       - "127.0.0.1:${MEAUGO_E2E_PORT:?Ejecuta npm run test:e2e}:443"
   balancer:
     container_name: !reset null
@@ -15,7 +16,7 @@ services:
   backend:
     container_name: !reset null
     environment:
-      ALLOWED_ORIGINS: https://meaugo.test:${MEAUGO_E2E_PORT},https://admin.meaugo.test:${MEAUGO_E2E_PORT}
+      ALLOWED_ORIGINS: http://localhost:${MEAUGO_E2E_HTTP_PORT},https://localhost:${MEAUGO_E2E_PORT}
   archivos:
     container_name: !reset null
   db:

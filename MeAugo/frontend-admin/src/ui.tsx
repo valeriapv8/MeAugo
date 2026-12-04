@@ -95,7 +95,7 @@ export function Lista<T>({ listado, children, vacio = 'No hay registros para los
   if (listado.isError) return <Mensaje error>{listado.error.message}</Mensaje>;
   return <div className="panel listado">
     {listado.data.datos.length ? children(listado.data.datos) : <Mensaje>{vacio}</Mensaje>}
-    <Paginacion datos={listado.data} cambiar={listado.cambiar} />
+    {listado.data.total > 0 && <Paginacion datos={listado.data} cambiar={listado.cambiar} />}
   </div>;
 }
 

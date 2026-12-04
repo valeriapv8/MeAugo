@@ -19,13 +19,13 @@ async function puertoLocal() {
   return String(port);
 }
 
-const puerto = await puertoLocal();
+const [puerto, puertoHttp] = await Promise.all([puertoLocal(), puertoLocal()]);
+assert.notEqual(puerto, puertoHttp);
 const entorno = {
   ...process.env,
   COMPOSE_PROJECT_NAME: proyecto,
-  MEAUGO_E2E_PORT: puerto, MEAUGO_SSL_VOLUME: volumenTls,
-  MEAUGO_PUBLIC_HOST: 'meaugo.test', MEAUGO_ADMIN_HOST: 'admin.meaugo.test',
-  MEAUGO_API_HOST: 'api.meaugo.test', MEAUGO_MEDIA_HOST: 'media.meaugo.test',
+  MEAUGO_E2E_PORT: puerto, MEAUGO_E2E_HTTP_PORT: puertoHttp, MEAUGO_SSL_VOLUME: volumenTls,
+  MEAUGO_PUBLIC_HOST: 'localhost',
   MEAUGO_VERSION: 'e2e', MEAUGO_HSTS: '0',
   POSTGRES_USER: 'meaugo_e2e', POSTGRES_DB: 'meaugo_e2e_test', POSTGRES_PASSWORD: secreto(),
   JWT_SECRET: secreto(), CSRF_SECRET: secreto(), FILES_INTERNAL_SECRET: secreto(),
@@ -46,8 +46,8 @@ const compose = args => docker([...opciones, ...args]);
 
 function solicitar(ca, path) {
   return new Promise((resolver, rechazar) => {
-    const peticion = request({ host: '127.0.0.1', port: Number(puerto), servername: 'meaugo.test',
-      headers: { host: 'meaugo.test' }, ca, path, timeout: 5000 }, respuesta => {
+    const peticion = request({ host: '127.0.0.1', port: Number(puerto), servername: 'localhost',
+      headers: { host: 'localhost' }, ca, path, timeout: 5000 }, respuesta => {
       const bloques = [];
       respuesta.on('data', bloque => bloques.push(bloque)).on('error', rechazar).on('end', () => {
         resolver({ estado: respuesta.statusCode, cuerpo: Buffer.concat(bloques) });
@@ -72,7 +72,8 @@ try {
   });
   const ca = execFileSync('tar', ['-xOf', '-', 'ca/ca.crt'], { input: certificado });
   docker(['run', '--rm', '-i', '--network', 'none', '-v', volumenTls + ':/certs', 'nginx:1.28-alpine',
-    'sh', '-ec', 'umask 077; tar -xf - -C /certs fullchain.pem privkey.pem'], { input: certificado, stdio: ['pipe', 'inherit', 'inherit'] });
+    'sh', '-ec', 'umask 077; mkdir -p /certs/localhost; tar -xf - -C /certs/localhost fullchain.pem privkey.pem'],
+    { input: certificado, stdio: ['pipe', 'inherit', 'inherit'] });
   stack = true;
   compose(['up', '-d', '--build', '--wait', '--wait-timeout', '180']);
   compose(['exec', '-T', '-e', 'ADMIN_EMAIL', '-e', 'ADMIN_PASSWORD', 'backend', 'npm', 'run', 'bootstrap', '-w', 'backend']);

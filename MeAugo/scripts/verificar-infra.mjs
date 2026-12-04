@@ -1,19 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { request as http } from 'node:http';
 import { request as https } from 'node:https';
 
-const dominios = {
-  publico: process.env.MEAUGO_PUBLIC_HOST ?? 'meaugo.test',
-  admin: process.env.MEAUGO_ADMIN_HOST ?? 'admin.meaugo.test',
-  api: process.env.MEAUGO_API_HOST ?? 'api.meaugo.test',
-  media: process.env.MEAUGO_MEDIA_HOST ?? 'media.meaugo.test',
-};
-const usarDns = process.argv.includes('--usar-dns');
-const ip = process.env.MEAUGO_SMOKE_IP ?? '127.0.0.1';
-const caLocal = existsSync('ssl/ca/ca.crt') ? 'ssl/ca/ca.crt' : 'ssl/fullchain.pem';
-const ca = process.env.MEAUGO_MODO_TLS === 'publico' ? undefined : readFileSync(caLocal);
+const host = process.env.MEAUGO_PUBLIC_HOST ?? 'localhost';
+const produccion = process.env.MEAUGO_MODO_TLS === 'publico';
+const ip = process.env.MEAUGO_SMOKE_IP;
+const ca = produccion ? undefined : readFileSync('ssl/localhost/ca/ca.crt');
 const servicios = ['proxy', 'balancer', 'frontend-publico-a', 'frontend-publico-b', 'frontend-admin', 'backend', 'archivos', 'db'];
 const pausa = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -21,11 +15,11 @@ function docker(args) {
   return execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-function solicitar(host, ruta, { seguro = true } = {}) {
+function solicitar(ruta, { seguro = true } = {}) {
   return new Promise((resolve, reject) => {
     const conexion = (seguro ? https : http)({
       hostname: host, port: seguro ? 443 : 80, path: ruta, ca, family: 4,
-      lookup: usarDns ? undefined : (_host, _opciones, siguiente) => siguiente(null, ip, 4),
+      lookup: ip ? (_host, _opciones, siguiente) => siguiente(null, ip, 4) : undefined,
       timeout: 8000,
     }, respuesta => {
       const partes = [];
@@ -65,29 +59,29 @@ function verificarServicios() {
 }
 
 async function verificarHttps() {
-  const redireccion = await solicitar(dominios.publico, '/', { seguro: false });
-  estado(redireccion, 308, 'HTTP público');
-  assert.equal(redireccion.headers.location, 'https://' + dominios.publico + '/');
-  const [salud, relativo, panel, media] = await Promise.all([
-    solicitar(dominios.api, api + '/salud'), solicitar(dominios.publico, api + '/salud'),
-    solicitar(dominios.admin, '/usuarios'), solicitar(dominios.media, '/salud'),
+  const inicioHttp = await solicitar('/', { seguro: false });
+  estado(inicioHttp, produccion ? 308 : 200, 'HTTP público');
+  if (produccion) assert.equal(inicioHttp.headers.location, 'https://' + host + '/');
+  const [salud, entradaPanel, panel, media] = await Promise.all([
+    solicitar(api + '/salud'), solicitar('/admin'),
+    solicitar('/admin/usuarios'), solicitar('/media/salud'),
   ]);
-  estado(salud, 200, 'API por dominio');
-  estado(relativo, 200, 'API por mismo origen');
+  estado(salud, 200, 'API por ruta');
+  estado(entradaPanel, 308, 'Entrada del panel');
+  assert.equal(entradaPanel.headers.location, '/admin/');
   estado(panel, 200, 'Fallback SPA administrativo');
   estado(media, 200, 'Salud multimedia');
   assert.equal(json(salud).postgres, 'ok');
-  assert.equal(json(relativo).postgres, 'ok');
   assert.match(panel.cuerpo.toString(), /Panel de monitoreo/);
   assert.equal(json(media).almacenamiento, 'ok');
   const cabeceras = new Set();
   for (let i = 0; i < 6; i++) {
-    const respuesta = await solicitar(dominios.publico, '/');
+    const respuesta = await solicitar('/');
     estado(respuesta, 200, 'Portal');
     cabeceras.add(respuesta.headers['x-served-by']);
   }
   assert.deepEqual([...cabeceras].sort(), ['frontend-publico-a', 'frontend-publico-b']);
-  console.info('Ocho servicios, redirección HTTP, cuatro dominios TLS y ambas réplicas verificados.');
+  console.info('Ocho servicios, rutas del mismo origen, HTTPS y ambas réplicas verificados.');
 }
 
 async function esperar(condicion, mensaje) {
@@ -102,7 +96,7 @@ async function verificarReplica() {
   try {
     docker(['compose', 'stop', 'frontend-publico-a']);
     await esperar(async () => {
-      const respuesta = await solicitar(dominios.publico, '/');
+      const respuesta = await solicitar('/');
       return respuesta.estado === 200 && respuesta.headers['x-served-by'] === 'frontend-publico-b';
     }, 'La réplica B no atendió solicitudes con A detenida.');
     console.info('Réplica B disponible con A detenida.');

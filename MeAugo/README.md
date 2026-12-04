@@ -13,15 +13,15 @@ MeAugo gestiona el monitoreo de ríos, arroyos, lagos y humedales. El equipo té
    docker compose up -d --build --wait
    ```
 
-3. Configura los dominios en el archivo `hosts` y la confianza de TLS local según la [guía de despliegue](docs/DEPLOYMENT.md).
+3. Abre el portal o el panel en `localhost`. Para usar HTTPS con confianza en el navegador, consulta la [guía de despliegue](docs/DEPLOYMENT.md).
 4. Crea el [administrador inicial](docs/DEPLOYMENT.md#administrador-inicial) y carga el [catálogo de cuerpos de agua de Bolivia](docs/DATABASE.md#catálogo-inicial-de-bolivia).
 
 | Servicio | URL local |
 | --- | --- |
-| Portal público | https://meaugo.test |
-| Panel por roles | https://admin.meaugo.test |
-| Swagger UI | https://api.meaugo.test/api/v1/documentacion/ |
-| Salud multimedia | https://media.meaugo.test/salud |
+| Portal público | http://localhost/ |
+| Panel por roles | http://localhost/admin/ |
+| Swagger UI | http://localhost/api/v1/documentacion/ |
+| Salud multimedia | http://localhost/media/salud |
 
 El portal y el panel usan rutas del mismo origen para API y multimedia. PostgreSQL, los servicios Node y el balanceador se comunican por las redes de Docker.
 

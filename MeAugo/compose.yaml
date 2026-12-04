@@ -17,10 +17,9 @@ services:
     image: meaugo/proxy:${MEAUGO_VERSION:-local}
     build: { context: ., dockerfile: infra/nginx/Dockerfile, target: proxy }
     environment:
-      MEAUGO_PUBLIC_HOST: ${MEAUGO_PUBLIC_HOST:-meaugo.test}
-      MEAUGO_ADMIN_HOST: ${MEAUGO_ADMIN_HOST:-admin.meaugo.test}
-      MEAUGO_API_HOST: ${MEAUGO_API_HOST:-api.meaugo.test}
-      MEAUGO_MEDIA_HOST: ${MEAUGO_MEDIA_HOST:-media.meaugo.test}
+      MEAUGO_PUBLIC_HOST: ${MEAUGO_PUBLIC_HOST:-localhost}
+      MEAUGO_TLS_DIR: /etc/nginx/certs/localhost
+      MEAUGO_REDIRECT_HTTP: "0"
       MEAUGO_HSTS: ${MEAUGO_HSTS:-0}
     ports:
       - "${PROXY_BIND_IP:-127.0.0.1}:80:80"
@@ -83,7 +82,7 @@ services:
       FILES_INTERNAL_SECRET: ${FILES_INTERNAL_SECRET:?Configura FILES_INTERNAL_SECRET}
       COOKIE_SECURE: "true"
       TRUST_PROXY: "true"
-      ALLOWED_ORIGINS: https://${MEAUGO_PUBLIC_HOST:-meaugo.test},https://${MEAUGO_ADMIN_HOST:-admin.meaugo.test},https://${MEAUGO_API_HOST:-api.meaugo.test},https://${MEAUGO_MEDIA_HOST:-media.meaugo.test}
+      ALLOWED_ORIGINS: http://localhost,https://localhost
       UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-52428800}
       ORPHAN_GRACE_HOURS: ${ORPHAN_GRACE_HOURS:-24}
     networks: [servicios, datos]

@@ -8,7 +8,7 @@ export const config = z.object({
   FILES_INTERNAL_SECRET: z.string().min(32),
   COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform(v => v === 'true'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
-  ALLOWED_ORIGINS: z.string().default('https://meaugo.test,https://admin.meaugo.test,https://api.meaugo.test,https://media.meaugo.test')
+  ALLOWED_ORIGINS: z.string().default('http://localhost,https://localhost')
     .transform(value => value.split(',').map(v => v.trim()).filter(Boolean))
     .pipe(z.array(z.url()).min(1)),
   FILES_URL: z.url().default('http://archivos:3001'),

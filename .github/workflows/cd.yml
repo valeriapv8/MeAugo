@@ -42,10 +42,7 @@ jobs:
     env:
       COMPOSE_FILE: ${{ vars.MEAUGO_COMPOSE_FILE || 'compose.yaml' }}
       MEAUGO_VERSION: ${{ github.sha }}
-      MEAUGO_PUBLIC_HOST: ${{ vars.MEAUGO_PUBLIC_HOST || 'meaugo.test' }}
-      MEAUGO_ADMIN_HOST: ${{ vars.MEAUGO_ADMIN_HOST || 'admin.meaugo.test' }}
-      MEAUGO_API_HOST: ${{ vars.MEAUGO_API_HOST || 'api.meaugo.test' }}
-      MEAUGO_MEDIA_HOST: ${{ vars.MEAUGO_MEDIA_HOST || 'media.meaugo.test' }}
+      MEAUGO_PUBLIC_HOST: ${{ vars.MEAUGO_PUBLIC_HOST || 'localhost' }}
       MEAUGO_SSL_VOLUME: ${{ vars.MEAUGO_SSL_VOLUME || 'meaugo_ssl' }}
       MEAUGO_MODO_TLS: ${{ vars.MEAUGO_MODO_TLS || 'local' }}
       MEAUGO_CA_PEM: ${{ vars.MEAUGO_CA_PEM }}

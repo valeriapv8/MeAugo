@@ -13,12 +13,12 @@ node scripts/probar-integracion.mjs
 npm run build
 npx playwright install chromium
 npm run test:e2e -- --capturas
-node scripts/verificar-infra.mjs --usar-dns --replica
+node scripts/verificar-infra.mjs --replica
 ```
 
 El script de integración crea y migra un PostgreSQL 16 temporal en un puerto dinámico. La suite exige host local y un nombre terminado en `_test`. El comando `npm run test:integration` usa una base aislada y ya migrada por medio de `TEST_DATABASE_URL`.
 
-Playwright usa otro proyecto Compose, un puerto local temporal y volúmenes propios de PostgreSQL, multimedia y TLS. Crea datos de prueba en ese proyecto y los retira al finalizar. Para ver las capturas, abre `test-results/`. La verificación de disponibilidad detiene y restaura la réplica A del entorno local.
+Playwright usa otro proyecto Compose con puertos temporales en `localhost` y volúmenes propios de PostgreSQL, multimedia y TLS. Ejecuta el recorrido HTTP con el panel en `/admin/` y comprueba persistencia por HTTPS. Crea datos de prueba en ese proyecto y los retira al finalizar. Para ver las capturas, abre `test-results/`. La verificación de disponibilidad detiene y restaura la réplica A del entorno local.
 
 ## Resultados del 3 de diciembre de 2026
 
@@ -37,9 +37,9 @@ ESLint, TypeScript y la compilación de los cuatro proyectos finalizaron correct
 
 ## Infraestructura y despliegue
 
-- `verificar-infra.mjs --usar-dns --replica` comprobó los ocho servicios saludables, la redirección 308, los cuatro dominios vía `hosts`, ambas cabeceras y la continuidad con la réplica A detenida. La prueba restauró A y volvió a verificar las dos.
+- `verificar-infra.mjs` comprueba los ocho servicios, las rutas de `localhost`, HTTPS y ambas cabeceras. La opción `--replica` comprueba la continuidad con la réplica A detenida y la restaura al finalizar.
 - `nginx -t` aprobó tanto en proxy como en balanceador. El catálogo local conservó los nueve cuerpos, 31 registros y nueve artículos. Se comprobaron inicio y cierre de sesión y permisos de ambos roles.
-- `infra/ssl/generar-certs.sh` generó una CA local y firmó un certificado con los cuatro SAN. En dos ejecuciones temporales conservó la CA y el par. La instalación local conserva su certificado vigente, cuya clave y cuatro SAN se verificaron con OpenSSL.
+- `infra/ssl/generar-certs.sh` generó una CA local y firmó un certificado para `localhost`. OpenSSL verificó su nombre y su cadena.
 - El runner Ubuntu 24.04 se construyó y verificó localmente. Reportó Docker 29.9.3, Compose 5.8.0 y GitHub Actions Runner 2.337.0.
-- Actionlint aprobó ambos workflows y Compose validó el archivo de producción con dominios y variables de prueba. `smoke-despliegue.sh` aprobó localmente HTTPS, API, almacenamiento y balanceo.
+- Actionlint aprobó ambos workflows y Compose validó el archivo de producción con un dominio y variables de prueba. `smoke-despliegue.sh` aprobó por HTTP las rutas, la API, multimedia y el balanceo. `verificar-infra.mjs` comprobó las rutas HTTPS con la CA local.
 - El registro del runner y la ejecución remota de CI/CD quedan pendientes de configuración del propietario. [Configuración](DEPLOYMENT.md#ci-y-runner-ubuntu)

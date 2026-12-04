@@ -5,8 +5,9 @@ import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { avisoPotabilidad, claridad, consulta, estados, fecha, numero, type Analisis, type Archivo, type Salida } from './datos';
+import { TarjetaSalida } from './salidas';
 import { useSesion } from './sesion';
-import { Acciones, ArchivosCampo, Encabezado, ErrorCampo, Estado, Lista, Mensaje, Modal, Selector, Tabla, useGuardar, useListado } from './ui';
+import { Acciones, ArchivosCampo, Encabezado, ErrorCampo, Estado, Lista, Mensaje, Modal, Nuevo, Selector, Tabla, useGuardar, useListado } from './ui';
 
 const analisisEsquema = z.object({
   cuerpoId: z.uuid('Selecciona un cuerpo de agua.'),
@@ -33,8 +34,9 @@ function FormMuestreo({ salida, cuerpoInicial }: { salida: Salida; cuerpoInicial
   const [archivos, setArchivos] = useState<Archivo[]>([]);
   const [cargando, setCargando] = useState(false);
   const guardar = useGuardar<EntradaAnalisis>('/analisis', 'POST', () => navegar('/analisis?salida=' + salida.id));
+  const cuerpoAsignado = salida.cuerpos.find(({ cuerpo }) => cuerpo.id === cuerpoInicial);
   const form = useForm({ resolver: zodResolver(analisisEsquema), defaultValues: {
-    cuerpoId: salida.cuerpos.some(item => item.cuerpo.id === cuerpoInicial) ? cuerpoInicial : '',
+    cuerpoId: cuerpoAsignado?.cuerpo.id ?? (salida.cuerpos.length === 1 ? salida.cuerpos[0].cuerpo.id : ''),
     observaciones: '', fechaMuestreo: '',
   } });
   const [ancho, profundidad, velocidad] = useWatch({ control: form.control, name: ['ancho', 'profundidad', 'velocidad'] });
@@ -85,25 +87,38 @@ export function Muestreo() {
   </>;
 }
 
+function ElegirSalidaMuestreo({ cerrar }: { cerrar: () => void }) {
+  const salidas = useListado<Salida>('/salidas');
+  return <Modal titulo="Elegir salida de campo" cerrar={cerrar} amplio>
+    <Lista listado={salidas} vacio="Aún no tienes salidas asignadas. Pide a un administrativo que te asigne una.">
+      {filas => <div className="tarjetas">{filas.map(salida => <TarjetaSalida key={salida.id} salida={salida} paraMuestreo />)}</div>}
+    </Lista>
+  </Modal>;
+}
+
 export function AnalisisListado() {
   const { usuario } = useSesion();
   const admin = usuario.rol === 'ADMINISTRATIVO';
   const [params, setParams] = useSearchParams();
   const salidaId = params.get('salida') ?? '';
   const [estado, setEstado] = useState('');
+  const [elegirSalida, setElegirSalida] = useState(false);
   const listado = useListado<Analisis>('/analisis', { salidaId, estado });
+  const vacio = !admin && !salidaId && !estado ? 'Todavía no registraste ningún análisis. Selecciona Registrar muestreo para empezar.' : undefined;
   return <><Encabezado titulo={admin ? 'Análisis de muestreo' : 'Mis análisis'}
-    texto={admin ? 'Consulta las mediciones y revisa los análisis antes de publicarlos.' : 'Consulta tus mediciones, evidencias y estados de revisión.'} />
+    texto={admin ? 'Consulta las mediciones y revisa los análisis antes de publicarlos.' : 'Consulta tus mediciones, evidencias y estados de revisión.'}
+    accion={!admin && <Nuevo onClick={() => setElegirSalida(true)}>Registrar muestreo</Nuevo>} />
     <div className="filtros panel"><Selector etiqueta="Estado" valor={estado}
       actualizar={valor => { setEstado(valor); listado.cambiar(1); }} opciones={Object.entries(estados).map(([id, nombre]) => ({ id, nombre }))} />
       {salidaId && <button className="boton secundario" onClick={() => { setParams({}); listado.cambiar(1); }}>Quitar filtro de salida</button>}</div>
-    <Lista listado={listado}>{filas => admin ? <Tabla filas={filas} columnas={[
+    <Lista listado={listado} vacio={vacio}>{filas => admin ? <Tabla filas={filas} columnas={[
       { nombre: 'Cuerpo de agua', celda: a => <strong>{a.cuerpo.nombre}</strong> }, { nombre: 'Muestreo', celda: a => fecha(a.fechaMuestreo) },
       { nombre: 'Técnico', celda: a => a.tecnico.nombre }, { nombre: 'Estado', celda: a => <Estado tipo={a.estado}>{estados[a.estado]}</Estado> },
       { nombre: 'Acciones', celda: a => <Link className="texto-boton" to={'/analisis/' + a.id}>Ver análisis</Link> },
     ]} /> : <div className="tarjetas">{filas.map(a => <article className="panel tarjeta-salida" key={a.id}>
       <h3>{a.cuerpo.nombre}</h3><p>{fecha(a.fechaMuestreo)}</p><Estado tipo={a.estado}>{estados[a.estado]}</Estado>
       <Link className="texto-boton" to={'/analisis/' + a.id}>Ver análisis</Link></article>)}</div>}</Lista>
+    {!admin && elegirSalida && <ElegirSalidaMuestreo cerrar={() => setElegirSalida(false)} />}
   </>;
 }
 

@@ -6,10 +6,10 @@ import { parseEnv } from 'node:util';
 
 const archivo = '.env.demo';
 const hosts = parseEnv(readFileSync('.env', 'utf8'));
-assert.ok((hosts.MEAUGO_PUBLIC_HOST ?? 'meaugo.test') === 'meaugo.test' && !process.env.COMPOSE_FILE,
+assert.ok((hosts.MEAUGO_PUBLIC_HOST ?? 'localhost') === 'localhost' && !process.env.COMPOSE_FILE,
   'Este script requiere el Compose local de MeAugo.');
 const origenes = execFileSync('docker', ['compose', 'exec', '-T', 'backend', 'printenv', 'ALLOWED_ORIGINS'], { encoding: 'utf8' }).trim();
-assert.ok(origenes.split(',').includes('https://admin.meaugo.test'), 'El backend debe usar los dominios locales.');
+assert.ok(origenes.split(',').includes('http://localhost'), 'El backend debe usar el origen local.');
 
 if (!existsSync(archivo)) {
   const secreta = () => randomBytes(30).toString('base64url');

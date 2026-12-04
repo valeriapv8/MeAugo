@@ -9,5 +9,5 @@ const cliente = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 20_000 } },
 });
 createRoot(document.getElementById('root')!).render(
-  <React.StrictMode><QueryClientProvider client={cliente}><BrowserRouter><App /></BrowserRouter></QueryClientProvider></React.StrictMode>,
+  <React.StrictMode><QueryClientProvider client={cliente}><BrowserRouter basename={import.meta.env.BASE_URL}><App /></BrowserRouter></QueryClientProvider></React.StrictMode>,
 );

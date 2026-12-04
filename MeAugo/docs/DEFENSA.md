@@ -18,13 +18,13 @@
 | --- | --- |
 | ¿Qué son imagen, contenedor y Compose? | Una imagen empaqueta el proceso y sus dependencias. Un contenedor ejecuta la imagen. Compose define qué contenedores, redes, volúmenes y comprobaciones necesita MeAugo. |
 | ¿Qué guardan las redes y los volúmenes? | Las redes delimitan la comunicación entre servicios. Los volúmenes conservan PostgreSQL, multimedia y TLS cuando se recrean los contenedores. |
-| ¿Qué hace Nginx en MeAugo? | Como proxy recibe HTTP y HTTPS y elige el destino según el dominio y la ruta. Como balanceador reparte las visitas del portal entre dos réplicas. |
+| ¿Qué hace Nginx en MeAugo? | Como proxy recibe HTTP y HTTPS en un origen y elige el servicio según la ruta. Como balanceador reparte las visitas del portal entre dos réplicas. |
 | ¿Qué es Round Robin? | Nginx reparte solicitudes entre las réplicas activas. La cabecera `X-Served-By` identifica la respuesta y permite demostrar el reparto y la continuidad tras la caída de una réplica. |
 | ¿Por qué existen dos frontends públicos? | Ambas réplicas usan la misma imagen. Una sigue atendiendo solicitudes mientras la otra está detenida o se recrea. |
-| ¿Qué es HTTPS y cómo se configura? | TLS cifra la comunicación. Nginx usa el certificado y su clave privada en el puerto 443. El puerto 80 redirige a HTTPS. |
-| ¿Qué hace OpenSSL? | El generador de MeAugo crea una CA local y firma el certificado del servidor con cuatro nombres SAN. Windows puede confiar en el certificado público de esa CA. |
+| ¿Qué es HTTPS y cómo se configura? | TLS cifra la comunicación. Nginx usa el certificado y su clave privada en el puerto 443. El Compose de producción redirige el puerto 80 a HTTPS. |
+| ¿Qué hace OpenSSL? | El generador de MeAugo crea una CA local y firma el certificado del servidor para el nombre `localhost`. Windows puede confiar en el certificado público de esa CA. |
 | ¿Qué son la CA y la clave privada? | La CA firma certificados. El certificado del servidor acredita los dominios y contiene la clave pública. La clave privada del servidor se usa en la negociación TLS y la de la CA se mantiene fuera de Nginx. |
-| ¿Por qué usamos dominios `.test`? | El archivo `hosts` los resuelve en `127.0.0.1`. Nginx usa el nombre del dominio para dirigir las peticiones. |
+| ¿Cómo funciona `localhost`? | Es el nombre estándar del equipo local. Nginx envía `/admin/` al panel, `/api/` al backend, `/media` a archivos y el resto al balanceador público. |
 
 ## Calidad y entrega
 

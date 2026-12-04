@@ -1,6 +1,6 @@
 # Arquitectura de MeAugo
 
-La topología sigue el diagrama entregado en la página 4. El proxy Nginx termina TLS y dirige el tráfico por dominio y ruta. El balanceador Nginx distribuye solicitudes públicas entre dos contenedores que ejecutan la misma imagen. El frontend administrativo contiene una navegación distinta para cada rol. [PDF de requisitos](Analisis%20de%20agua%20%281%29.pdf) · [Captura de arquitectura](diagrama-requisitos.png)
+La topología sigue el diagrama entregado en la página 4. El proxy Nginx termina TLS y dirige el mismo origen por ruta. `/` va al portal, `/admin/` al panel, `/api/` a Express y `/media` al microservicio. El balanceador Nginx distribuye solicitudes públicas entre dos contenedores que ejecutan la misma imagen. El frontend administrativo contiene una navegación distinta para cada rol. [PDF de requisitos](Analisis%20de%20agua%20%281%29.pdf) · [Captura de arquitectura](diagrama-requisitos.png)
 
 ```mermaid
 flowchart LR

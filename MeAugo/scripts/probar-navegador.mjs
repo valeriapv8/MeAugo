@@ -5,19 +5,19 @@ import { chromium } from 'playwright';
 assert.match(process.env.COMPOSE_PROJECT_NAME ?? '', /^meaugo-e2e-[a-f0-9]{10}$/, 'Ejecuta npm run test:e2e para crear el entorno aislado.');
 const captura = process.env.MEAUGO_E2E_CAPTURAS === '1';
 const anchos = [360, 768, 1024, 1440];
-const publico = 'https://meaugo.test:' + process.env.MEAUGO_E2E_PORT;
-const panel = 'https://admin.meaugo.test:' + process.env.MEAUGO_E2E_PORT;
+const publico = 'http://localhost:' + process.env.MEAUGO_E2E_HTTP_PORT;
+const panel = publico + '/admin';
 const demo = 'de010000-0000-4000-8000-000000000001';
 const salida = 'de010000-0000-4000-8000-000000000002';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPioAAAAASUVORK5CYII=', 'base64');
 const errores = [];
 const navegador = await chromium.launch({
   channel: process.env.MEAUGO_PLAYWRIGHT_CHANNEL,
-  args: ['--host-resolver-rules=MAP meaugo.test 127.0.0.1, MAP admin.meaugo.test 127.0.0.1', '--no-proxy-server'],
+  args: ['--no-proxy-server'],
 });
 
 async function contexto() {
-  const contexto = await navegador.newContext({ ignoreHTTPSErrors: true });
+  const contexto = await navegador.newContext();
   const pagina = await contexto.newPage();
   pagina.on('pageerror', error => errores.push(error.message));
   pagina.setDefaultTimeout(10_000);
@@ -105,7 +105,17 @@ async function programarEnPanel(admin) {
 async function flujoDeCampo(visita, admin, tecnico, { cuerpoId, salidaId }) {
   await ver(tecnico, panel + '/salidas', 'Mis salidas asignadas');
   await tecnico.getByText('Salida de prueba Playwright', { exact: true }).waitFor();
-  await ver(tecnico, panel + '/salidas/' + salidaId + '/muestreo?cuerpo=' + cuerpoId, 'Registrar muestreo');
+  await ver(admin, panel + '/analisis', 'Análisis de muestreo');
+  assert.equal(await admin.getByRole('button', { name: 'Registrar muestreo' }).count(), 0);
+  await ver(tecnico, panel + '/analisis?salida=' + salidaId, 'Mis análisis');
+  await tecnico.getByText('No hay registros para los filtros seleccionados.').waitFor();
+  assert.equal(await tecnico.getByRole('navigation', { name: 'Paginación' }).count(), 0);
+  await tecnico.getByRole('button', { name: 'Registrar muestreo' }).click();
+  const elegirSalida = tecnico.getByRole('dialog', { name: 'Elegir salida de campo' });
+  await elegirSalida.getByRole('article').filter({ hasText: 'Salida de prueba Playwright' })
+    .getByRole('link', { name: 'Elegir salida' }).click();
+  await tecnico.getByRole('heading', { level: 1, name: 'Registrar muestreo' }).waitFor();
+  assert.equal(await tecnico.locator('select[name="cuerpoId"]').inputValue(), cuerpoId);
   await tecnico.getByLabel('Fecha de muestreo').fill('2026-04-17');
   await tecnico.getByLabel('Turbidez (NTU)', { exact: true }).fill('5');
   await tecnico.getByLabel('Ancho (m)', { exact: true }).fill('5');
@@ -124,6 +134,9 @@ async function flujoDeCampo(visita, admin, tecnico, { cuerpoId, salidaId }) {
   assert.equal(respuesta.status(), 201, 'Registro de muestreo desde la interfaz');
   const analisis = await respuesta.json();
   assert.equal(analisis.caudal.caudal, 6);
+  await tecnico.getByRole('heading', { level: 1, name: 'Mis análisis' }).waitFor();
+  const registroNuevo = tecnico.getByRole('article').filter({ hasText: 'Lago de prueba Playwright' });
+  await registroNuevo.getByText('Pendiente', { exact: true }).waitFor();
   const evidencia = publico + '/media/' + archivo.id;
   const estadoPublico = () => visita.evaluate(async url => (await fetch(url)).status, evidencia);
   assert.equal(await estadoPublico(), 404);

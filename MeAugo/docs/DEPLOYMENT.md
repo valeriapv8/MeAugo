@@ -13,35 +13,30 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-El script genera `.env` si falta. En una instalación nueva, el contenedor temporal `alpine/openssl:3.5.8` ejecuta `infra/ssl/generar-certs.sh`. Genera la CA y el certificado del servidor en `ssl/`, verifica los cuatro SAN y copia el par del servidor a `meaugo_ssl`. El proxy accede solo a ese par. Un volumen con otro certificado se conserva para que cualquier rotación se haga por separado. Los puertos 80 y 443 se vinculan a `127.0.0.1` y los datos persisten en `meaugo_postgres_data` y `meaugo_media_data`.
+El script genera `.env` si falta. Un contenedor temporal de OpenSSL crea una CA local y un certificado con SAN para `localhost`. Los guarda en `ssl/localhost/` y copia el par del servidor al directorio `localhost/` del volumen TLS. Los puertos 80 y 443 se enlazan a `127.0.0.1`. Los datos persisten en `meaugo_postgres_data` y `meaugo_media_data`.
 
-Abre `C:\Windows\System32\drivers\etc\hosts` con un editor como administrador e incorpora los cuatro nombres locales.
+Las cuatro rutas comparten un origen local.
 
-```text
-127.0.0.1 meaugo.test admin.meaugo.test api.meaugo.test media.meaugo.test
-```
+| Ruta | Servicio |
+| --- | --- |
+| http://localhost/ | Portal público |
+| http://localhost/admin/ | Panel administrativo y técnico |
+| http://localhost/api/v1/documentacion/ | Swagger UI |
+| http://localhost/media/salud | Salud del microservicio de archivos |
 
-Tras una instalación nueva, importa el certificado público de la CA en el almacén del usuario de Windows y comprueba la resolución de los dominios.
-
-```powershell
-certutil.exe -user -addstore Root ssl\ca\ca.crt
-node scripts/verificar-infra.mjs --usar-dns
-```
-
-La instalación local existente conserva su certificado autofirmado vigente. Si ya está instalado en el almacén de Windows, puede seguir usándose. `verificar-infra.mjs` toma la CA pública si existe y usa el certificado anterior como referencia de confianza en instalaciones existentes.
-
-Para inspeccionar el certificado con Git for Windows, ejecuta los siguientes comandos desde MeAugo.
+`localhost` es el nombre estándar del propio equipo. Para acceder por HTTPS con confianza en Windows, importa el certificado público de la CA en el almacén del usuario.
 
 ```powershell
+certutil.exe -user -addstore Root ssl\localhost\ca\ca.crt
+```
+
+Para verificar las rutas, el SAN y la cadena con OpenSSL de Git for Windows, ejecuta estos comandos desde MeAugo.
+
+```powershell
+node scripts/verificar-infra.mjs
 $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
-& $openssl x509 -in ssl/fullchain.pem -noout -subject -issuer -dates -ext subjectAltName
-$ca = if (Test-Path ssl/ca/ca.crt) { 'ssl/ca/ca.crt' } else { 'ssl/fullchain.pem' }
-foreach ($dominio in @('meaugo.test', 'admin.meaugo.test', 'api.meaugo.test', 'media.meaugo.test')) {
-    & $openssl verify -verify_hostname $dominio -CAfile $ca ssl/fullchain.pem
-}
-$clavePublica = & $openssl pkey -in ssl/privkey.pem -pubout
-$certPublica = & $openssl x509 -in ssl/fullchain.pem -pubkey -noout
-if (($clavePublica -join ' ') -cne ($certPublica -join ' ')) { throw 'El certificado y la clave no corresponden.' }
+& $openssl x509 -in ssl/localhost/fullchain.pem -noout -subject -issuer -dates -ext subjectAltName
+& $openssl verify -verify_hostname localhost -CAfile ssl/localhost/ca/ca.crt ssl/localhost/fullchain.pem
 ```
 
 ## Administrador inicial
@@ -66,11 +61,11 @@ try {
 
 Para ejecutar los procesos Node directamente durante desarrollo, proporciona `DATABASE_URL`, tres secretos distintos de al menos 32 caracteres, `ALLOWED_ORIGINS`, `FILES_URL=http://127.0.0.1:3001`, `COOKIE_SECURE=false` y `TRUST_PROXY=false` en el entorno del API. Ejecuta `npm run dev -w backend`. Los servidores Vite usan los puertos 5173 y 5174 y reenvían al backend en 3000 y archivos en 3001. En modo desarrollo, incluye ambos orígenes Vite en `ALLOWED_ORIGINS`. El servicio multimedia compilado se inicia con `BACKEND_URL=http://127.0.0.1:3000`, `UPLOAD_DIR` y el mismo secreto interno.
 
-## Dominios reales y Let's Encrypt
+## Dominio público y Let's Encrypt
 
-Configura DNS para los cuatro nombres reales hacia el host. Crea un certificado con los cuatro SAN mediante Certbot y una validación DNS-01 o HTTP-01 aplicable. Configura la renovación y la recarga de Nginx. [Let's Encrypt, tipos de desafío](https://letsencrypt.org/docs/challenge-types/) · [Certbot, renovación](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)
+Configura DNS para el dominio del proxy e indícalo en `MEAUGO_PUBLIC_HOST`. Emite su certificado con Certbot. Las rutas se publican bajo ese dominio y el Compose de producción redirige HTTP a HTTPS. [Let's Encrypt, tipos de desafío](https://letsencrypt.org/docs/challenge-types/) · [Certbot, renovación](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)
 
-Copia `.env.production.example` a `.env.production` y coloca los dominios, nombres de volumen y secretos de ese entorno. Desde el host Linux, con los permisos para leer el certificado, prepara el volumen. Sustituye los valores de ejemplo por los del entorno.
+Copia `.env.production.example` a `.env.production` y coloca el dominio, los nombres de volumen y los secretos de ese entorno. Desde el host Linux, con los permisos para leer el certificado, prepara el volumen. Sustituye los valores de ejemplo por los del entorno.
 
 ```bash
 volume=meaugo_ssl_produccion
@@ -100,7 +95,7 @@ git -C .. push origin main
 ```
 
 1. Confirma que el repositorio es privado antes de subir el commit. La imagen y el volumen locales del runner ya están preparados. Para otro equipo, construye la imagen con `docker build -t meaugo/runner:local infra/runner` y prepara el volumen con `docker volume create meaugo_runner`.
-2. En **Settings → Environments**, configura `meaugo` y restringe el despliegue a `main`. Añade `POSTGRES_PASSWORD`, `JWT_SECRET`, `CSRF_SECRET` y `FILES_INTERNAL_SECRET` como secretos con los valores ya usados por el entorno local. Si se usa un certificado firmado por la CA de MeAugo, define `MEAUGO_CA_PEM` con el contenido de `ssl/ca/ca.crt`, que es público.
+2. En **Settings → Environments**, configura `meaugo` y restringe el despliegue a `main`. Añade `POSTGRES_PASSWORD`, `JWT_SECRET`, `CSRF_SECRET` y `FILES_INTERNAL_SECRET` como secretos con los valores ya usados por el entorno local. Si se usa un certificado firmado por la CA de MeAugo, define `MEAUGO_CA_PEM` con el contenido de `ssl/localhost/ca/ca.crt`, que es público.
 3. En **Settings → Actions → Runners → New self-hosted runner**, selecciona **Linux x64** y copia el token temporal. La imagen Ubuntu 24.04 comprueba el SHA-256 del binario de GitHub. [Entornos de GitHub Actions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [Runner 2.337.0](https://github.com/actions/runner/releases/tag/v2.337.0)
 
 ```powershell
@@ -119,7 +114,7 @@ docker run -d --init --restart unless-stopped --name meaugo-runner `
 docker logs --tail 40 meaugo-runner
 ```
 
-4. Comprueba que **meaugo-runner** aparezca **Online** o **Idle**. En **Actions → CD MeAugo → Run workflow**, elige `main` después de que CI apruebe ese commit. El trabajo alojado verifica el SHA. El runner comprueba la conexión a la base existente, aplica las migraciones y ejecuta las pruebas de humo por los cuatro dominios.
+4. Comprueba que **meaugo-runner** aparezca **Online** o **Idle**. En **Actions → CD MeAugo → Run workflow**, elige `main` después de que CI apruebe ese commit. El trabajo alojado verifica el SHA. El runner comprueba la conexión a la base existente, aplica las migraciones y ejecuta las pruebas de humo por las rutas del mismo origen.
 
 `docker stop meaugo-runner` detiene el runner. `docker start meaugo-runner` reutiliza el registro desde el volumen. El socket concede privilegios de Docker. Limita el runner a código confiable en el repositorio privado. Los contextos de compilación se envían al motor desde el cliente del runner. Los datos y TLS se montan por nombre de volumen. [Acceso al motor Docker](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user) · [Seguridad de runners de GitHub](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners)
 

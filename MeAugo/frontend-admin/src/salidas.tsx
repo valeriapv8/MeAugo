@@ -71,10 +71,14 @@ function EliminarSalida({ salida, cerrar }: { salida: Salida; cerrar: () => void
     cerrar={cerrar} pendiente={eliminar.isPending} ejecutar={() => eliminar.mutate()} error={eliminar.error?.message} />;
 }
 
-export function TarjetaSalida({ salida }: { salida: Salida }) {
+export function TarjetaSalida({ salida, paraMuestreo = false }: { salida: Salida; paraMuestreo?: boolean }) {
+  const enlace = '/salidas/' + salida.id;
   return <article className="panel tarjeta-salida"><CalendarDays size={22} aria-hidden="true" /><h3>{fecha(salida.fechaInicio)} – {fecha(salida.fechaFinal)}</h3>
-    <p>{salida.descripcion}</p><span>{salida.cuerpos.length} cuerpos de agua</span>
-    <Link className="texto-boton" to={'/salidas/' + salida.id}>Ver salida</Link></article>;
+    <p>{salida.descripcion}</p><span>{paraMuestreo
+      ? salida.cuerpos.map(({ cuerpo }) => cuerpo.nombre).join(', ')
+      : salida.cuerpos.length + ' cuerpos de agua'}</span>
+    <Link className="texto-boton" to={paraMuestreo ? enlace + '/muestreo' : enlace}>
+      {paraMuestreo ? 'Elegir salida' : 'Ver salida'}</Link></article>;
 }
 
 export function Salidas() {

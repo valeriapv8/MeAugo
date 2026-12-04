@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
-const ssl = 'ssl';
+const ssl = join('ssl', 'localhost');
 const valor = () => randomBytes(48).toString('base64url');
 const sinDocker = process.argv.includes('--sin-docker');
 
@@ -33,7 +33,7 @@ if (!existsSync(cert)) {
     'run', '--rm', '-i', '--network', 'none', '--mount', 'type=bind,source=' + resolve(ssl) + ',target=/salida',
     '--entrypoint', 'sh', 'alpine/openssl:3.5.8', '-s',
   ], { input: readFileSync('infra/ssl/generar-certs.sh') });
-  console.info('CA local y certificado HTTPS generados para los cuatro dominios.');
+  console.info('CA local y certificado HTTPS generados para localhost.');
 }
 
 if (!sinDocker) {
@@ -44,13 +44,14 @@ if (!sinDocker) {
   ejecutar('docker', [
     'run', '--rm', '-i', '--network', 'none', '-v', volumen + ':/certs', 'nginx:1.28-alpine',
     'sh', '-ec', [
-      'umask 077; nuevo=$(mktemp -d /certs/.meaugo.XXXXXXXX); trap \'rm -rf "$nuevo"\' EXIT',
+      'umask 077; mkdir -p /certs/localhost; cd /certs/localhost',
+      'nuevo=$(mktemp -d .meaugo.XXXXXXXX); trap \'rm -rf "$nuevo"\' EXIT',
       'tar -xf - -C "$nuevo"; test -s "$nuevo/fullchain.pem"; test -s "$nuevo/privkey.pem"',
-      'if [ -e /certs/fullchain.pem ] || [ -e /certs/privkey.pem ]; then',
-      '  cmp -s "$nuevo/fullchain.pem" /certs/fullchain.pem && cmp -s "$nuevo/privkey.pem" /certs/privkey.pem || { echo "El volumen ya contiene otro certificado; se conserv? el par vigente." >&2; exit 1; }',
+      'if [ -e fullchain.pem ] || [ -e privkey.pem ]; then',
+      '  cmp -s "$nuevo/fullchain.pem" fullchain.pem && cmp -s "$nuevo/privkey.pem" privkey.pem || { echo "El volumen ya tiene un certificado para localhost." >&2; exit 1; }',
       'else',
       '  chmod 0644 "$nuevo/fullchain.pem"; chmod 0600 "$nuevo/privkey.pem"',
-      '  mv "$nuevo/fullchain.pem" "$nuevo/privkey.pem" /certs/',
+      '  mv "$nuevo/fullchain.pem" "$nuevo/privkey.pem" .',
       'fi',
     ].join('\n'),
   ], { input: archivo });
